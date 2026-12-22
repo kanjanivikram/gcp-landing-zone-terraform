@@ -26,7 +26,7 @@ Dashed boxes are your own workload projects. The module doesn't create them: lis
 |---|---|
 | Hierarchy | One folder per environment, with optional Folder Admin for a Google group |
 | Encryption | A Cloud KMS key ring with an HSM-backed key (FIPS 140-2 Level 3) on 90-day rotation that encrypts the central audit logs |
-| Audit logging | An org-level sink that sends Admin Activity, System Event, Policy Denied, Access Transparency and **Data Access** logs from every project to one CMEK-encrypted bucket, queryable with Log Analytics, with optional bucket lock for tamper-proof retention |
+| Audit logging | A sink at the organization (or test folder) that sends Admin Activity, System Event, Policy Denied, Access Transparency and **Data Access** logs from every project to one CMEK-encrypted bucket, queryable with Log Analytics, with optional bucket lock for tamper-proof retention |
 | Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Secret Manager, Sensitive Data Protection, KMS and Logging. It starts in dry-run so you can review violations before enforcing |
 | Guardrails | Org policies that block service account keys, external VM IPs, default networks, public Cloud SQL and public buckets, and that require OS Login, Shielded VMs, approved locations and (optionally) CMEK and domain-restricted sharing |
 | AI guardrails | Vertex AI kept inside the perimeter; Vertex AI Workbench notebooks blocked from public IPs, root access, terminals and file downloads, and forced to auto-upgrade |
@@ -41,17 +41,119 @@ Dashed boxes are your own workload projects. The module doesn't create them: lis
 
 See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each control maps to PCI DSS v4.0, HIPAA, SOC 2, NIST SP 800-53, the NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
 
-## Prerequisites
+## What's in this repo
 
-- A Google Cloud organization and billing account
-- Terraform 1.9 or later
-- At the organization level, the identity running Terraform needs: Folder Creator, Project Creator, Organization Policy Administrator, Logging Admin, Security Admin (for audit config), Access Context Manager Admin, Essential Contacts Admin, and Billing Account User on the billing account
+| Folder | What it holds |
+|---|---|
+| `terraform/` | All the Terraform. The files at this level wire the modules into one landing zone |
+| `terraform/modules/folders` | Environment folders and an optional Folder Admin group |
+| `terraform/modules/central-logging` | Logging project, HSM key, encrypted audit bucket, log sink, Data Access logs |
+| `terraform/modules/org-policies` | Organization policy guardrails |
+| `terraform/modules/vpc-service-controls` | Access policy and service perimeter |
+| `terraform/environments/sandbox` | **What you deploy.** A full landing zone inside one test folder |
+| `docs/` | Diagram and compliance mapping |
 
-## Usage
+## Deploy it
+
+Start in a test folder. Everything then applies to that folder only, so the rest of your organization stays as it is.
+
+You need a Google Cloud organization, a billing account, the `gcloud` CLI and Terraform 1.9 or later. [Cloud Shell](https://shell.cloud.google.com) works too, but [install Terraform](https://developer.hashicorp.com/terraform/install) there first.
+
+**1. Check your roles**
+
+| Where | Roles |
+|---|---|
+| Organization | Folder Admin, Project Creator, Organization Policy Administrator, Access Context Manager Admin |
+| Test folder (or the organization, for a full rollout) | Logging Config Writer, Security Admin, Essential Contacts Admin |
+| Billing account | Billing Account User |
+
+Organization Administrator can set the IAM policies that Security Admin covers, but it doesn't include the logging or Access Context Manager roles.
+
+**2. Get the code, sign in and turn on the APIs**
+
+```bash
+git clone https://github.com/kanjanivikram/gcp-landing-zone-terraform
+cd gcp-landing-zone-terraform/terraform/environments/sandbox
+gcloud auth application-default login   # skip this in Cloud Shell
+
+QUOTA_PROJECT=YOUR_EXISTING_PROJECT_ID
+gcloud services enable accesscontextmanager.googleapis.com cloudbilling.googleapis.com \
+  cloudkms.googleapis.com cloudresourcemanager.googleapis.com essentialcontacts.googleapis.com \
+  iam.googleapis.com logging.googleapis.com orgpolicy.googleapis.com serviceusage.googleapis.com \
+  --project "$QUOTA_PROJECT"
+```
+
+**3. Create the test folder and write your settings**
+
+```bash
+ORG_ID=123456789012
+gcloud resource-manager folders create --display-name=landing-zone-test --organization=$ORG_ID
+
+cp terraform.tfvars.example terraform.tfvars   # then fill in your IDs
+```
+
+Pick any `project_prefix` except `demo`. Google Cloud rejects project IDs that start with `demo-`.
+
+**4. Deploy**
+
+```bash
+terraform init
+terraform plan
+terraform apply
+```
+
+This takes about 8 minutes. Most of it is waiting on purpose: a new project's Cloud KMS API and logging service account aren't ready right away.
+
+**5. Test it**
+
+```bash
+LOGGING_PROJECT=$(terraform output -raw logging_project_id)
+
+# Must fail with "violates constraint constraints/gcp.resourceLocations"
+gcloud storage buckets create gs://$LOGGING_PROJECT-eu --location=europe-west1 --project=$LOGGING_PROJECT
+
+# Must list audit logs from the whole folder (new entries take a few minutes)
+gcloud logging read 'logName:"cloudaudit"' --project=$LOGGING_PROJECT \
+  --bucket=org-audit-logs --location=us --view=_AllLogs --limit=5
+
+# Must say "No changes"
+terraform plan
+```
+
+**6. Delete everything**
+
+```bash
+terraform destroy
+gcloud resource-manager folders delete FOLDER_ID
+```
+
+Google Cloud keeps the deleted logging project for 30 days before it erases it. Each deployment gets a new project ID, so you can deploy again right away.
+
+### Roll it out to the whole organization
+
+First list the policies you already have, because Terraform can't create a policy that exists:
+
+```bash
+gcloud org-policies list --organization=$ORG_ID
+```
+
+New Google Cloud organizations usually start with a few of these set. Either leave those out of `boolean_org_policies`, or bring them under Terraform with `terraform import`. If you import them, `terraform destroy` deletes them too.
+
+Then make the environment:
+
+```bash
+cp -r terraform/environments/sandbox terraform/environments/organization
+```
+
+- remove `parent_folder_id` from `main.tf`, `variables.tf` and `terraform.tfvars`
+- set `deletion_protection = true`
+- rename `backend.tf.example` to `backend.tf` and point it at your state bucket
+
+### Use it from your own Terraform
 
 ```hcl
 module "landing_zone" {
-  source = "github.com/kanjanivikram/gcp-landing-zone-terraform"
+  source = "github.com/kanjanivikram/gcp-landing-zone-terraform//terraform"
 
   org_id          = "123456789012"
   billing_account = "000000-000000-000000"
@@ -68,17 +170,17 @@ module "landing_zone" {
 }
 ```
 
-A runnable example is in [`examples/basic`](examples/basic).
+You can also call one module on its own, for example `//terraform/modules/org-policies`.
 
 ## Rollout plan for a real organization
 
-1. Apply in a sandbox organization and read the plan carefully.
+1. Apply to a test folder, then read the organization-level plan carefully.
 2. Leave `vpc_sc_dry_run = true` and watch the dry-run violation logs for two to four weeks.
 3. Add ingress and egress rules for legitimate flows, then set `vpc_sc_dry_run = false`.
 4. Turn on `cmek_required_services` once every workload has keys.
 5. In production only, set `lock_audit_log_bucket = true`. This cannot be undone.
 
-> Org policies and VPC Service Controls apply to the whole organization. If your organization already has an Access Context Manager policy, pass its ID in `access_policy_id`.
+> Without `parent_folder_id`, org policies and VPC Service Controls apply to the whole organization. If your organization already has an Access Context Manager policy, pass its ID in `access_policy_id`.
 
 ## Inputs
 
@@ -87,6 +189,8 @@ A runnable example is in [`examples/basic`](examples/basic).
 | `org_id` | Numeric organization ID | required |
 | `billing_account` | Billing account for shared projects | required |
 | `project_prefix` | Prefix for shared project IDs | required |
+| `parent_folder_id` | Deploy under this folder instead of the whole organization | `null` |
+| `deletion_protection` | Block destroy of the folders and logging project | `true` |
 | `environment_folders` | Folders to create; must include `common` | 4 folders |
 | `folder_admin_group` | Group granted Folder Admin | `null` |
 | `kms_protection_level` / `kms_rotation_period` | Key protection and rotation | `HSM` / 90 days |
@@ -111,7 +215,7 @@ A runnable example is in [`examples/basic`](examples/basic).
 
 ## CI
 
-Every push runs `terraform fmt`, `terraform validate` on the module and the example, `tflint`, and a **checkov** security and compliance scan. See [`SECURITY.md`](SECURITY.md).
+Every push runs `terraform fmt`, `terraform validate` on the landing zone, every module and every environment, `tflint`, and a **checkov** security and compliance scan. See [`SECURITY.md`](SECURITY.md).
 
 ## Related
 
