@@ -1,6 +1,16 @@
+output "access_policy_id" {
+  description = "Access Context Manager policy ID used for VPC Service Controls (empty when disabled)."
+  value       = var.enable_vpc_service_controls ? local.access_policy_id : ""
+}
+
 output "audit_log_bucket_id" {
   description = "Full resource ID of the central audit log bucket."
   value       = google_logging_project_bucket_config.audit.id
+}
+
+output "audit_log_kms_key_id" {
+  description = "Customer-managed key that encrypts the audit log bucket."
+  value       = google_kms_crypto_key.audit_logs.id
 }
 
 output "audit_sink_writer_identity" {
@@ -10,10 +20,13 @@ output "audit_sink_writer_identity" {
 
 output "enforced_org_policies" {
   description = "Organization policy constraints enforced by this module."
-  value = concat(
-    sort(tolist(var.boolean_org_policies)),
+  value = sort(concat(
+    tolist(var.boolean_org_policies),
+    ["compute.vmExternalIpAccess"],
     length(var.allowed_locations) > 0 ? ["gcp.resourceLocations"] : [],
-  )
+    length(var.allowed_customer_ids) > 0 ? ["iam.allowedPolicyMemberDomains"] : [],
+    length(var.cmek_required_services) > 0 ? ["gcp.restrictNonCmekServices"] : [],
+  ))
 }
 
 output "folder_ids" {
@@ -24,4 +37,9 @@ output "folder_ids" {
 output "logging_project_id" {
   description = "Project ID of the shared logging project."
   value       = google_project.logging.project_id
+}
+
+output "service_perimeter_name" {
+  description = "Resource name of the VPC Service Controls perimeter (empty when disabled)."
+  value       = try(google_access_context_manager_service_perimeter.regulated[0].name, "")
 }
