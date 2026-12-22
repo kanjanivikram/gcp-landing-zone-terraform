@@ -102,7 +102,7 @@ terraform plan
 terraform apply
 ```
 
-This takes about 8 minutes. Most of it is waiting on purpose: a new project's Cloud KMS API and logging service account aren't ready right away.
+This takes about 10 minutes. Most of it is waiting on purpose: a new project's Cloud KMS API and logging service account aren't ready right away.
 
 **5. Test it**
 
