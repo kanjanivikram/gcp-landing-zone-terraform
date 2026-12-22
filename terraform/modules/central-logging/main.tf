@@ -47,9 +47,11 @@ resource "google_project_service" "logging" {
   disable_on_destroy = false
 }
 
-# A new project needs a moment before its APIs answer.
+# In a new project, Cloud KMS can keep refusing some calls for a few minutes
+# after it is turned on. A failure here leaves a half-created key behind, so
+# wait it out.
 resource "time_sleep" "apis" {
-  create_duration = "90s"
+  create_duration = "300s"
 
   depends_on = [google_project_service.logging]
 }
