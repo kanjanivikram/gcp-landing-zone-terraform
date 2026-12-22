@@ -15,6 +15,12 @@ variable "folder_admin_group" {
   default     = null
 }
 
+variable "kms_protection_level" {
+  description = "HSM for real environments. SOFTWARE costs less and is fine for a quick test."
+  type        = string
+  default     = "HSM"
+}
+
 variable "org_id" {
   description = "Numeric organization ID."
   type        = string

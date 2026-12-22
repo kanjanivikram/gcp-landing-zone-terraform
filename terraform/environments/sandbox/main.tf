@@ -24,7 +24,7 @@ module "landing_zone" {
 
   # Review the dry-run logs before you enforce the perimeter, and only lock the
   # audit bucket in production: locking cannot be undone.
-  kms_protection_level  = "HSM"
+  kms_protection_level  = var.kms_protection_level
   vpc_sc_dry_run        = true
   lock_audit_log_bucket = false
 

@@ -47,12 +47,19 @@ resource "google_project_service" "logging" {
   disable_on_destroy = false
 }
 
+# A new project needs a moment before its APIs answer.
+resource "time_sleep" "apis" {
+  create_duration = "90s"
+
+  depends_on = [google_project_service.logging]
+}
+
 resource "google_kms_key_ring" "logging" {
   project  = google_project.logging.project_id
   name     = "${var.project_prefix}-security"
   location = var.location
 
-  depends_on = [google_project_service.logging]
+  depends_on = [time_sleep.apis]
 }
 
 resource "google_kms_crypto_key" "audit_logs" {
@@ -70,7 +77,7 @@ resource "google_kms_crypto_key" "audit_logs" {
 data "google_logging_project_cmek_settings" "logging" {
   project = google_project.logging.project_id
 
-  depends_on = [google_project_service.logging]
+  depends_on = [time_sleep.apis]
 }
 
 resource "google_kms_crypto_key_iam_member" "log_router" {

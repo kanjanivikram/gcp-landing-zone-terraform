@@ -9,3 +9,4 @@ quota_project    = "my-admin-project"
 # folder_admin_group     = "gcp-folder-admins@example.com"
 # allowed_customer_ids   = ["C0abc1234"]
 # security_contact_email = "gcp-security@example.com"
+# kms_protection_level = "SOFTWARE" # cheaper keys for a quick test
