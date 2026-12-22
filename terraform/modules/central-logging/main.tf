@@ -82,10 +82,20 @@ data "google_logging_project_cmek_settings" "logging" {
   depends_on = [time_sleep.apis]
 }
 
+# Reading the settings above makes Google Cloud create the logging service
+# account. Give it a moment before granting it access to the key.
+resource "time_sleep" "log_service_account" {
+  create_duration = "60s"
+
+  triggers = {
+    email = data.google_logging_project_cmek_settings.logging.service_account_id
+  }
+}
+
 resource "google_kms_crypto_key_iam_member" "log_router" {
   crypto_key_id = google_kms_crypto_key.audit_logs.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:${data.google_logging_project_cmek_settings.logging.service_account_id}"
+  member        = "serviceAccount:${time_sleep.log_service_account.triggers["email"]}"
 }
 
 # ---------------------------------------------------------------------------
