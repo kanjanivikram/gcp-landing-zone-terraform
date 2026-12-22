@@ -1,8 +1,10 @@
-# GCP Landing Zone (Terraform)
+# GCP Landing Zone for Regulated Industries (Terraform)
 
-A small, opinionated starting point for a Google Cloud organization: environment folders, organization policy guardrails, and a central bucket that collects every project's audit logs.
+[![terraform-ci](https://github.com/kanjanivikram/gcp-landing-zone-terraform/actions/workflows/terraform-ci.yml/badge.svg)](https://github.com/kanjanivikram/gcp-landing-zone-terraform/actions/workflows/terraform-ci.yml)
 
-It follows the same ideas as Google Cloud's enterprise foundations blueprint, cut down to something you can read in ten minutes and apply in one sitting.
+A secure-by-default Google Cloud organization foundation for teams in banking, insurance, healthcare and other regulated sectors, including those running AI workloads on Vertex AI. It sets up environment folders, encryption with customer-managed keys, complete audit logging, a data-exfiltration perimeter and around twenty organization policy guardrails.
+
+It follows the ideas of Google Cloud's enterprise foundations blueprint and Secure Cloud Foundations, kept small enough to read in one sitting.
 
 ## Architecture
 
@@ -14,30 +16,42 @@ flowchart TB
   org --> nonprod["nonproduction/"]
   org --> prod["production/"]
   common --> logproj["logging project"]
-  logproj --> bucket[("org-audit-logs bucket")]
-  org -. "org sink (include children)" .-> bucket
-  pol["Org policies"] -. enforced on .-> org
+  subgraph perimeter["VPC Service Controls perimeter (dry-run by default)"]
+    logproj --> bucket[("org-audit-logs bucket<br/>CMEK · 400-day retention · Log Analytics")]
+    kms["Cloud KMS key ring<br/>HSM key, 90-day rotation"] -. encrypts .-> bucket
+    workloads["Workload projects<br/>(GKE, Vertex AI, BigQuery)"]
+  end
+  org -. "org sink: Admin Activity, System Event,<br/>Policy Denied, Data Access, Access Transparency" .-> bucket
+  pol["~20 org policies"] -. enforced on .-> org
+  contacts["Essential Contacts<br/>security notices"] -.-> org
 ```
 
 ## What it creates
 
-| Area | Resources |
+| Area | What you get |
 |---|---|
-| Hierarchy | One folder per environment (`common`, `development`, `nonproduction`, `production` by default), with optional Folder Admin for a Google group |
-| Logging | A shared logging project in `common`, a log bucket with configurable retention, and an organization-level sink that routes Admin Activity, System Event, Policy Denied and Access Transparency logs from every project into it |
-| Guardrails | Org policies that block service account key creation, default networks, public Cloud SQL IPs and automatic Editor grants to default service accounts, and that require OS Login, uniform bucket-level access and approved resource locations |
+| Hierarchy | One folder per environment, with optional Folder Admin for a Google group |
+| Encryption | A Cloud KMS key ring with an HSM-backed key (FIPS 140-2 Level 3) on 90-day rotation that encrypts the central audit logs |
+| Audit logging | An org-level sink that sends Admin Activity, System Event, Policy Denied, Access Transparency and **Data Access** logs from every project to one CMEK-encrypted bucket, queryable with Log Analytics, with optional bucket lock for tamper-proof retention |
+| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Secret Manager, Sensitive Data Protection, KMS and Logging. It starts in dry-run so you can review violations before enforcing |
+| Guardrails | Org policies that block service account keys, external VM IPs, default networks, public Cloud SQL and public buckets, and that require OS Login, Shielded VMs, approved locations and (optionally) CMEK and domain-restricted sharing |
+| AI guardrails | Vertex AI kept inside the perimeter; Vertex AI Workbench notebooks blocked from public IPs, root access, terminals and file downloads, and forced to auto-upgrade |
+| Incident readiness | Essential Contacts so security, legal and suspension notices reach the right group |
+
+## Why this matters for AI in regulated industries
+
+- **Prompts and outputs are data.** Data Access audit logs on Vertex AI record who called which model, which supports record-keeping duties such as Article 12 of the EU AI Act.
+- **Models must not leak data.** The VPC-SC perimeter stops data in BigQuery or Cloud Storage from being copied to a project outside your organization, even by someone holding valid credentials.
+- **Keys stay with you.** With `cmek_required_services`, Vertex AI, BigQuery and Cloud Storage refuse to create resources unless they use your key.
+- **Data stays in region.** `gcp.resourceLocations` keeps training data, embeddings and endpoints in approved regions.
+
+See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each control maps to PCI DSS v4.0, HIPAA, SOC 2, NIST SP 800-53, the NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
 
 ## Prerequisites
 
-- A Google Cloud organization and a billing account
+- A Google Cloud organization and billing account
 - Terraform 1.9 or later
-- The identity that runs Terraform needs, at the organization level:
-  - Folder Creator (`roles/resourcemanager.folderCreator`)
-  - Project Creator (`roles/resourcemanager.projectCreator`)
-  - Organization Policy Administrator (`roles/orgpolicy.policyAdmin`)
-  - Logging Admin (`roles/logging.admin`)
-  - Billing Account User (`roles/billing.user`) on the billing account
-  - Folder IAM Admin (`roles/resourcemanager.folderIamAdmin`) if you set `folder_admin_group`
+- At the organization level, the identity running Terraform needs: Folder Creator, Project Creator, Organization Policy Administrator, Logging Admin, Security Admin (for audit config), Access Context Manager Admin, Essential Contacts Admin, and Billing Account User on the billing account
 
 ## Usage
 
@@ -48,57 +62,66 @@ module "landing_zone" {
   org_id          = "123456789012"
   billing_account = "000000-000000-000000"
   project_prefix  = "acme"
+
+  allowed_customer_ids   = ["C0abc1234"]
+  security_contact_email = "gcp-security@acme.example"
+  vpc_sc_project_numbers = ["111111111111"] # e.g. your GKE / Vertex AI project
+  cmek_required_services = [
+    "aiplatform.googleapis.com",
+    "bigquery.googleapis.com",
+    "storage.googleapis.com",
+  ]
 }
 ```
 
-A runnable example lives in [`examples/basic`](examples/basic):
+A runnable example is in [`examples/basic`](examples/basic).
 
-```bash
-cd examples/basic
-cp terraform.tfvars.example terraform.tfvars   # fill in your values
-gcloud auth application-default login
-terraform init
-terraform plan
-```
+## Rollout plan for a real organization
 
-> Org policies apply to the whole organization. Try this in a sandbox organization first, and review the plan before you apply it anywhere real.
+1. Apply in a sandbox organization and read the plan carefully.
+2. Leave `vpc_sc_dry_run = true` and watch the dry-run violation logs for two to four weeks.
+3. Add ingress and egress rules for legitimate flows, then set `vpc_sc_dry_run = false`.
+4. Turn on `cmek_required_services` once every workload has keys.
+5. In production only, set `lock_audit_log_bucket = true`. This cannot be undone.
+
+> Org policies and VPC Service Controls apply to the whole organization. If your organization already has an Access Context Manager policy, pass its ID in `access_policy_id`.
 
 ## Inputs
 
-| Name | Description | Type | Default |
-|---|---|---|---|
-| `org_id` | Numeric organization ID | `string` | required |
-| `billing_account` | Billing account for the logging project | `string` | required |
-| `project_prefix` | Prefix for shared project IDs | `string` | required |
-| `environment_folders` | Folders to create; must include `common` | `set(string)` | `common`, `development`, `nonproduction`, `production` |
-| `folder_admin_group` | Group granted Folder Admin on each folder | `string` | `null` |
-| `boolean_org_policies` | Boolean constraints to enforce | `set(string)` | six security constraints, see `variables.tf` |
-| `allowed_locations` | Values for `gcp.resourceLocations`; empty list skips it | `list(string)` | `["in:us-locations"]` |
-| `log_location` | Location of the audit log bucket | `string` | `"us"` |
-| `audit_log_retention_days` | Retention for the audit log bucket | `number` | `365` |
+| Name | Description | Default |
+|---|---|---|
+| `org_id` | Numeric organization ID | required |
+| `billing_account` | Billing account for shared projects | required |
+| `project_prefix` | Prefix for shared project IDs | required |
+| `environment_folders` | Folders to create; must include `common` | 4 folders |
+| `folder_admin_group` | Group granted Folder Admin | `null` |
+| `kms_protection_level` / `kms_rotation_period` | Key protection and rotation | `HSM` / 90 days |
+| `log_location` | Audit bucket and key ring location | `us` |
+| `audit_log_retention_days` | Audit log retention | `400` |
+| `lock_audit_log_bucket` | Permanently lock retention | `false` |
+| `enable_data_access_logs` | Data Access logs for all services | `true` |
+| `enable_vpc_service_controls` | Create the perimeter | `true` |
+| `access_policy_id` | Existing access policy to reuse | `null` |
+| `vpc_sc_dry_run` | Log-only perimeter | `true` |
+| `vpc_sc_project_numbers` | Workload projects inside the perimeter | `[]` |
+| `vpc_sc_restricted_services` | APIs protected by the perimeter | 9 services |
+| `boolean_org_policies` | Boolean constraints to enforce | 18 constraints |
+| `allowed_locations` | `gcp.resourceLocations` values | `["in:us-locations"]` |
+| `allowed_customer_ids` | Domain-restricted sharing | `[]` |
+| `cmek_required_services` | Services that must use CMEK | `[]` |
+| `security_contact_email` | Essential Contacts address | `null` |
 
 ## Outputs
 
-| Name | Description |
-|---|---|
-| `folder_ids` | Map of folder name to `folders/NNN` |
-| `logging_project_id` | Shared logging project ID |
-| `audit_log_bucket_id` | Central audit log bucket ID |
-| `audit_sink_writer_identity` | Service account the org sink writes with |
-| `enforced_org_policies` | Constraints this module enforces |
+`folder_ids`, `logging_project_id`, `audit_log_bucket_id`, `audit_log_kms_key_id`, `audit_sink_writer_identity`, `access_policy_id`, `service_perimeter_name`, `enforced_org_policies`.
 
-## Design notes
+## CI
 
-- **Audit logs go to a log bucket rather than Cloud Storage or BigQuery.** It is the simplest option to query with Log Analytics, and you can add a BigQuery-linked dataset later.
-- **Data Access audit logs are not included** in the sink filter, because they can be very large. Turn them on per service once you know which ones you need.
-- **`for_each` everywhere** so you can add or remove a folder or policy without renumbering anything in state.
+Every push runs `terraform fmt`, `terraform validate` on the module and the example, `tflint`, and a **checkov** security and compliance scan. See [`SECURITY.md`](SECURITY.md).
 
-## Roadmap
+## Related
 
-- [ ] Shared VPC host projects per environment
-- [ ] VPC Service Controls perimeter for the logging project
-- [ ] Budget alerts per folder
-- [ ] Workload Identity Federation for CI instead of service account keys
+- [gke-autopilot-terraform](https://github.com/kanjanivikram/gke-autopilot-terraform): a hardened GKE Autopilot cluster for regulated AI workloads that slots into this perimeter.
 
 ## License
 
