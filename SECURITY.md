@@ -13,7 +13,7 @@ Only the latest commit on `main` gets fixes.
 | Check | Tool | When |
 |---|---|---|
 | Formatting | `terraform fmt` | Every push and pull request |
-| Schema validation | `terraform validate` (module and example) | Every push and pull request |
+| Schema validation | `terraform validate` (landing zone, modules and environments) | Every push and pull request |
 | Lint | `tflint` | Every push and pull request |
 | IaC security and compliance scan | `checkov` | Every push and pull request |
 

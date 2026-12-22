@@ -3,28 +3,32 @@
 # and AI services. Starts in dry-run so violations are logged, not blocked.
 # ---------------------------------------------------------------------------
 
-resource "google_access_context_manager_access_policy" "main" {
-  count = var.enable_vpc_service_controls && var.access_policy_id == null ? 1 : 0
+locals {
+  access_policy_id = var.access_policy_id != null ? var.access_policy_id : google_access_context_manager_access_policy.main[0].name
+  resources        = [for n in var.project_numbers : "projects/${n}"]
+}
 
-  parent = local.org_parent
-  title  = "${var.project_prefix}-access-policy"
+resource "google_access_context_manager_access_policy" "main" {
+  count = var.access_policy_id == null ? 1 : 0
+
+  parent = "organizations/${var.org_id}"
+  title  = "${var.name_prefix}-access-policy"
+  scopes = var.scope_folder == null ? null : [var.scope_folder]
 }
 
 resource "google_access_context_manager_service_perimeter" "regulated" {
-  count = var.enable_vpc_service_controls ? 1 : 0
-
   # Perimeter names allow only letters, digits and underscores, so hyphens in the prefix are replaced.
   parent                    = "accessPolicies/${local.access_policy_id}"
-  name                      = "accessPolicies/${local.access_policy_id}/servicePerimeters/${replace(var.project_prefix, "-", "_")}_regulated"
-  title                     = "${var.project_prefix}-regulated"
+  name                      = "accessPolicies/${local.access_policy_id}/servicePerimeters/${replace(var.name_prefix, "-", "_")}_regulated"
+  title                     = "${var.name_prefix}-regulated"
   perimeter_type            = "PERIMETER_TYPE_REGULAR"
-  use_explicit_dry_run_spec = var.vpc_sc_dry_run
+  use_explicit_dry_run_spec = var.dry_run
 
   dynamic "spec" {
-    for_each = var.vpc_sc_dry_run ? [1] : []
+    for_each = var.dry_run ? [1] : []
     content {
-      resources           = local.perimeter_resources
-      restricted_services = var.vpc_sc_restricted_services
+      resources           = local.resources
+      restricted_services = var.restricted_services
 
       vpc_accessible_services {
         enable_restriction = true
@@ -34,10 +38,10 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
   }
 
   dynamic "status" {
-    for_each = var.vpc_sc_dry_run ? [] : [1]
+    for_each = var.dry_run ? [] : [1]
     content {
-      resources           = local.perimeter_resources
-      restricted_services = var.vpc_sc_restricted_services
+      resources           = local.resources
+      restricted_services = var.restricted_services
 
       vpc_accessible_services {
         enable_restriction = true

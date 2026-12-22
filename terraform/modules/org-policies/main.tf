@@ -3,10 +3,10 @@
 # ---------------------------------------------------------------------------
 
 resource "google_org_policy_policy" "boolean" {
-  for_each = var.boolean_org_policies
+  for_each = var.boolean_constraints
 
-  name   = "${local.org_parent}/policies/${each.key}"
-  parent = local.org_parent
+  name   = "${var.parent}/policies/${each.key}"
+  parent = var.parent
 
   spec {
     rules {
@@ -15,10 +15,10 @@ resource "google_org_policy_policy" "boolean" {
   }
 }
 
-# No VM in the organization may have an external IP address.
+# No VM may have an external IP address.
 resource "google_org_policy_policy" "vm_external_ip" {
-  name   = "${local.org_parent}/policies/compute.vmExternalIpAccess"
-  parent = local.org_parent
+  name   = "${var.parent}/policies/compute.vmExternalIpAccess"
+  parent = var.parent
 
   spec {
     rules {
@@ -31,8 +31,8 @@ resource "google_org_policy_policy" "vm_external_ip" {
 resource "google_org_policy_policy" "resource_locations" {
   count = length(var.allowed_locations) > 0 ? 1 : 0
 
-  name   = "${local.org_parent}/policies/gcp.resourceLocations"
-  parent = local.org_parent
+  name   = "${var.parent}/policies/gcp.resourceLocations"
+  parent = var.parent
 
   spec {
     rules {
@@ -47,8 +47,8 @@ resource "google_org_policy_policy" "resource_locations" {
 resource "google_org_policy_policy" "allowed_member_domains" {
   count = length(var.allowed_customer_ids) > 0 ? 1 : 0
 
-  name   = "${local.org_parent}/policies/iam.allowedPolicyMemberDomains"
-  parent = local.org_parent
+  name   = "${var.parent}/policies/iam.allowedPolicyMemberDomains"
+  parent = var.parent
 
   spec {
     rules {
@@ -63,8 +63,8 @@ resource "google_org_policy_policy" "allowed_member_domains" {
 resource "google_org_policy_policy" "require_cmek" {
   count = length(var.cmek_required_services) > 0 ? 1 : 0
 
-  name   = "${local.org_parent}/policies/gcp.restrictNonCmekServices"
-  parent = local.org_parent
+  name   = "${var.parent}/policies/gcp.restrictNonCmekServices"
+  parent = var.parent
 
   spec {
     rules {

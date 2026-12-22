@@ -33,7 +33,7 @@ variable "billing_account" {
 }
 
 variable "boolean_org_policies" {
-  description = "Boolean organization policy constraints to enforce at the organization level."
+  description = "Boolean organization policy constraints to enforce. Remove any that your organization already sets, or import them first."
   type        = set(string)
   default = [
     # Identity and keys
@@ -67,6 +67,12 @@ variable "cmek_required_services" {
   default     = []
 }
 
+variable "deletion_protection" {
+  description = "Block terraform destroy on the folders and the logging project. Keep true outside of sandboxes."
+  type        = bool
+  default     = true
+}
+
 variable "enable_data_access_logs" {
   description = "Turn on Data Access audit logs (ADMIN_READ, DATA_READ, DATA_WRITE) for all services and route them to the central bucket."
   type        = bool
@@ -80,7 +86,7 @@ variable "enable_vpc_service_controls" {
 }
 
 variable "environment_folders" {
-  description = "Names of the top-level environment folders to create under the organization."
+  description = "Names of the environment folders to create."
   type        = set(string)
   default     = ["common", "development", "nonproduction", "production"]
 
@@ -132,6 +138,17 @@ variable "org_id" {
   validation {
     condition     = can(regex("^[0-9]+$", var.org_id))
     error_message = "org_id must be the numeric organization ID."
+  }
+}
+
+variable "parent_folder_id" {
+  description = "Deploy under this folder (numeric ID) instead of the whole organization. Use it to test safely, or to give one business unit its own landing zone."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.parent_folder_id == null || can(regex("^[0-9]+$", var.parent_folder_id))
+    error_message = "parent_folder_id must be the numeric folder ID."
   }
 }
 
