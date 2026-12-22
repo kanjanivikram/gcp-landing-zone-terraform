@@ -13,8 +13,9 @@ resource "google_access_context_manager_access_policy" "main" {
 resource "google_access_context_manager_service_perimeter" "regulated" {
   count = var.enable_vpc_service_controls ? 1 : 0
 
+  # Perimeter names allow only letters, digits and underscores, so hyphens in the prefix are replaced.
   parent                    = "accessPolicies/${local.access_policy_id}"
-  name                      = "accessPolicies/${local.access_policy_id}/servicePerimeters/${var.project_prefix}_regulated"
+  name                      = "accessPolicies/${local.access_policy_id}/servicePerimeters/${replace(var.project_prefix, "-", "_")}_regulated"
   title                     = "${var.project_prefix}-regulated"
   perimeter_type            = "PERIMETER_TYPE_REGULAR"
   use_explicit_dry_run_spec = var.vpc_sc_dry_run
