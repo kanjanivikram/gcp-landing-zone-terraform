@@ -8,23 +8,17 @@ It follows the ideas of Google Cloud's enterprise foundations blueprint and Secu
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  org["Organization"]
-  org --> common["common/"]
-  org --> dev["development/"]
-  org --> nonprod["nonproduction/"]
-  org --> prod["production/"]
-  common --> logproj["logging project"]
-  subgraph perimeter["VPC Service Controls perimeter (dry-run by default)"]
-    logproj --> bucket[("org-audit-logs bucket<br/>CMEK · 400-day retention · Log Analytics")]
-    kms["Cloud KMS key ring<br/>HSM key, 90-day rotation"] -. encrypts .-> bucket
-    workloads["Workload projects<br/>(GKE, Vertex AI, BigQuery)"]
-  end
-  org -. "org sink: Admin Activity, System Event,<br/>Policy Denied, Data Access, Access Transparency" .-> bucket
-  pol["~20 org policies"] -. enforced on .-> org
-  contacts["Essential Contacts<br/>security notices"] -.-> org
-```
+![Landing zone architecture: organization controls, four environment folders, a VPC Service Controls perimeter and a central CMEK-encrypted audit log bucket](docs/images/landing-zone-architecture.svg)
+
+1. The platform team applies this module with Terraform at the organization level.
+2. Organization policies, IAM and audit configuration are inherited by every folder and project.
+3. An organization-level sink collects audit logs from every project, including projects created later.
+4. Logs land in one bucket with 400-day retention and an optional permanent lock. Log Analytics queries them with SQL.
+5. Cloud KMS encrypts the bucket with an HSM key that rotates every 90 days.
+6. Essential Contacts sends security, technical, legal and suspension notices to the security team.
+7. A caller outside the perimeter tries to reach a restricted API. Dry-run mode logs the attempt; enforced mode blocks it, even with valid credentials.
+
+Dashed boxes are your own workload projects. The module doesn't create them: list their project numbers in `vpc_sc_project_numbers` to bring them inside the perimeter.
 
 ## What it creates
 
