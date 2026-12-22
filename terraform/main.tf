@@ -11,6 +11,16 @@ locals {
   }
 }
 
+module "org_policies" {
+  source = "./modules/org-policies"
+
+  parent                 = local.parent
+  boolean_constraints    = var.boolean_org_policies
+  allowed_locations      = var.allowed_locations
+  allowed_customer_ids   = var.allowed_customer_ids
+  cmek_required_services = var.cmek_required_services
+}
+
 module "folders" {
   source = "./modules/folders"
 
@@ -18,6 +28,10 @@ module "folders" {
   names               = var.environment_folders
   admin_group         = var.folder_admin_group
   deletion_protection = var.deletion_protection
+
+  # Guardrails first. compute.skipDefaultNetworkCreation has to be in force
+  # before the logging project exists, or its default network gets in the way.
+  depends_on = [module.org_policies]
 }
 
 module "central_logging" {
@@ -35,16 +49,6 @@ module "central_logging" {
   kms_rotation_period     = var.kms_rotation_period
   deletion_protection     = var.deletion_protection
   labels                  = local.labels
-}
-
-module "org_policies" {
-  source = "./modules/org-policies"
-
-  parent                 = local.parent
-  boolean_constraints    = var.boolean_org_policies
-  allowed_locations      = var.allowed_locations
-  allowed_customer_ids   = var.allowed_customer_ids
-  cmek_required_services = var.cmek_required_services
 }
 
 module "vpc_service_controls" {
