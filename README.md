@@ -112,7 +112,7 @@ LOGGING_PROJECT=$(terraform output -raw logging_project_id)
 # Must fail with "violates constraint constraints/gcp.resourceLocations"
 gcloud storage buckets create gs://$LOGGING_PROJECT-eu --location=europe-west1 --project=$LOGGING_PROJECT
 
-# Must list audit logs from the whole folder (new entries take a few minutes)
+# Must list audit logs from the whole folder. The first ones take about 5 minutes
 gcloud logging read 'logName:"cloudaudit"' --project=$LOGGING_PROJECT \
   --bucket=org-audit-logs --location=us --view=_AllLogs --limit=5
 
