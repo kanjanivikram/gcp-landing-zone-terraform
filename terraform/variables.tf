@@ -160,6 +160,11 @@ variable "project_prefix" {
     condition     = can(regex("^[a-z][a-z0-9-]{1,14}$", var.project_prefix))
     error_message = "Use 2-15 lowercase letters, digits or hyphens, starting with a letter."
   }
+
+  validation {
+    condition     = !startswith("${var.project_prefix}-", "demo-")
+    error_message = "Google Cloud rejects project IDs that start with \"demo-\". Pick another prefix."
+  }
 }
 
 variable "security_contact_email" {

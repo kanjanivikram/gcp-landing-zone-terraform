@@ -26,9 +26,9 @@ variable "parent_folder_id" {
 }
 
 variable "project_prefix" {
-  description = "Prefix for the logging project ID."
+  description = "Prefix for the logging project ID. It can't be demo: Google Cloud reserves project IDs that start with demo-."
   type        = string
-  default     = "demo"
+  default     = "sbx-lz"
 }
 
 variable "quota_project" {
