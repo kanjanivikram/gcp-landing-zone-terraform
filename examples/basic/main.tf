@@ -20,6 +20,12 @@ variable "billing_account" {
   type        = string
 }
 
+variable "allowed_customer_ids" {
+  description = "Your Cloud Identity customer ID(s), for domain-restricted sharing."
+  type        = list(string)
+  default     = []
+}
+
 variable "folder_admin_group" {
   description = "Google group granted Folder Admin on the environment folders."
   type        = string
@@ -29,6 +35,12 @@ variable "folder_admin_group" {
 variable "org_id" {
   description = "Numeric organization ID."
   type        = string
+}
+
+variable "security_contact_email" {
+  description = "Group email for Google Cloud security notifications."
+  type        = string
+  default     = null
 }
 
 variable "quota_project" {
@@ -44,6 +56,14 @@ module "landing_zone" {
   project_prefix     = "demo"
   folder_admin_group = var.folder_admin_group
   allowed_locations  = ["in:us-locations"]
+
+  # Regulated-industry settings. Review VPC-SC dry-run logs before enforcing,
+  # and only lock the audit bucket in production: locking cannot be undone.
+  allowed_customer_ids   = var.allowed_customer_ids
+  security_contact_email = var.security_contact_email
+  kms_protection_level   = "HSM"
+  vpc_sc_dry_run         = true
+  lock_audit_log_bucket  = false
 }
 
 output "folder_ids" {
