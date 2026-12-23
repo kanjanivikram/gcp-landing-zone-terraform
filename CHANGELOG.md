@@ -9,7 +9,7 @@
 - Optional workload projects with labels, budgets, Shared VPC attachment and perimeter membership
 - Optional GitHub pipeline with Workload Identity Federation, separate plan and apply identities, and an encrypted state bucket
 - `vpc_sc_trusted_identities`, and a warning when the perimeter is enforced with nobody trusted
-- 41 unit tests, and a script that checks the tests catch weakened controls
+- 42 unit tests, and a script that checks the tests catch weakened controls
 - Example deploy workflow with drift detection
 
 ### Fixed
@@ -17,6 +17,7 @@
 - An enforced perimeter would have blocked the organization's log sink, so audit logs would have stopped arriving. The sink's writer identity now has an ingress rule. Dry-run deployments weren't affected.
 - Switching the perimeter from dry-run to enforced failed with `has 'spec' field populated`. The dry-run rules now stay in place and enforcing adds to them. Found by deploying it.
 - The pipeline's apply identity couldn't change projects that a person had created, and a person always runs the first deployment. It now has Project Mover, the narrowest predefined role with `resourcemanager.projects.update`. Found by deploying it.
+- The alert on audit log sinks and buckets missed changes made with Cloud Logging's asynchronous call, such as a shorter retention. It now matches both names. Found by triggering the alerts on purpose.
 
 ### Changed
 

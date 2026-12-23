@@ -52,6 +52,20 @@ run "one_event_is_enough" {
   }
 }
 
+# Method names as they appear in real audit logs. Cloud Logging writes a
+# different one when the same change is made with the asynchronous call.
+run "log_bucket_changes_are_seen_both_ways" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for method in ["DeleteSink", "UpdateBucket", "UpdateBucketAsync"] :
+      can(regex(regex("methodName=~\"([^\"]+)\"", local.alerts["log-pipeline-change"].filter)[0], "google.logging.v2.ConfigServiceV2.${method}"))
+    ])
+    error_message = "Someone could shorten audit log retention without an alert."
+  }
+}
+
 run "bucket_id_format_is_checked" {
   command = plan
 

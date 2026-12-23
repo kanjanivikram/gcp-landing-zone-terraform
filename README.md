@@ -43,7 +43,7 @@ All four are off by default. Each one turns on when you set its variable.
 | Layer | Variable | What you get |
 |---|---|---|
 | Shared VPC | `enable_shared_network`, `shared_network_subnets` | A host project whose network has no default route. A firewall policy denies and logs all other egress, and is evaluated before any firewall rule a team adds. Private DNS sends `googleapis.com`, `gcr.io` and `pkg.dev` to `restricted.googleapis.com`. SSH and RDP come in only through Identity-Aware Proxy. Flow logs and DNS query logs are on |
-| Security alerts | `security_alert_email` | 13 alerts on the central bucket, so one set covers every project. Eight of them are CIS Google Cloud benchmark controls 2.5 to 2.12. Each email says who made the change, where, and what to do next |
+| Security alerts | `security_alert_email` | 13 alerts on the central bucket, so one set covers every project. Eight of them are CIS Google Cloud benchmark controls 2.5 to 2.12. Each email says who made the change, where, and what to do next. Google logs perimeter changes on the organization only, so that one alert stays silent when the landing zone sits in a folder |
 | Workload projects | `workload_projects` | Projects in the right folder with labels, a budget that warns at 50%, 90% and 100%, a Shared VPC attachment and a place in the perimeter |
 | GitHub pipeline | `github_pipeline` | A CI/CD project with one identity for plan and another for apply, plus an encrypted, versioned state bucket. Only `main`, running in a protected GitHub environment, can apply. See [`examples/github-actions`](examples/github-actions) |
 
@@ -269,7 +269,7 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 Every pull request runs three jobs:
 
 - `terraform fmt`, `terraform validate` on every module and environment, and `tflint` with the Google Cloud rules
-- 41 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 20 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
+- 42 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 20 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
 - a `checkov` scan. Each exception sits next to its resource as a comment with the reason
 
 Run the tests yourself:

@@ -85,7 +85,7 @@ locals {
       title    = "Audit log sink or bucket changed"
       control  = "Landing zone"
       severity = "CRITICAL"
-      filter   = "protoPayload.serviceName=\"logging.googleapis.com\" AND protoPayload.methodName=~\"(Update|Delete)(Sink|Bucket)$\""
+      filter   = "protoPayload.serviceName=\"logging.googleapis.com\" AND protoPayload.methodName=~\"(Update|Delete)(Sink|Bucket)(Async)?$\""
       response = "Check that the central sink still exists and still points at the central bucket."
     }
     service-account-key-created = {
