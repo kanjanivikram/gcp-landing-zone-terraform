@@ -79,6 +79,12 @@ variable "enable_data_access_logs" {
   default     = true
 }
 
+variable "enable_shared_network" {
+  description = "Create a Shared VPC host project with private Google API access, default-deny egress and DNS logging."
+  type        = bool
+  default     = false
+}
+
 variable "enable_vpc_service_controls" {
   description = "Create a VPC Service Controls perimeter around the logging project and any projects in vpc_sc_project_numbers."
   type        = bool
@@ -100,6 +106,17 @@ variable "folder_admin_group" {
   description = "Google group email granted Folder Admin on every environment folder. Leave null to skip."
   type        = string
   default     = null
+}
+
+variable "github_pipeline" {
+  description = "Let one GitHub repository deploy this landing zone without keys. IDs are numeric: gh api repos/OWNER/REPO --jq '.id, .owner.id'. Null skips it."
+  type = object({
+    repository_id = string
+    owner_id      = string
+    branch        = optional(string, "main")
+    environment   = optional(string, "production")
+  })
+  default = null
 }
 
 variable "kms_protection_level" {
@@ -167,10 +184,26 @@ variable "project_prefix" {
   }
 }
 
+variable "security_alert_email" {
+  description = "Group email that receives alerts when someone changes IAM owners, audit logging, firewalls, guardrails, keys or the perimeter. Null skips the alerts."
+  type        = string
+  default     = null
+}
+
 variable "security_contact_email" {
   description = "Email (ideally a group) that receives security, technical and legal notifications from Google Cloud. Leave null to skip."
   type        = string
   default     = null
+}
+
+variable "shared_network_subnets" {
+  description = "Subnets of the Shared VPC, keyed by name. Used when enable_shared_network is true."
+  type = map(object({
+    region           = string
+    cidr             = string
+    secondary_ranges = optional(map(string), {})
+  }))
+  default = {}
 }
 
 variable "vpc_sc_dry_run" {
@@ -199,4 +232,33 @@ variable "vpc_sc_restricted_services" {
     "sqladmin.googleapis.com",
     "storage.googleapis.com",
   ]
+}
+
+variable "vpc_sc_trusted_identities" {
+  description = "Who may reach the perimeter from outside, for example [\"group:gcp-platform@example.com\"]. Add whoever runs Terraform before you enforce. The GitHub pipeline is added for you."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for i in var.vpc_sc_trusted_identities : can(regex("^(user|group|serviceAccount):.+@.+$", i))])
+    error_message = "Write each identity as user:EMAIL, group:EMAIL or serviceAccount:EMAIL."
+  }
+}
+
+variable "workload_projects" {
+  description = "Workload projects to create, keyed by project name. Each one lands in its environment folder with labels, a budget and, by default, a place in the perimeter and the Shared VPC."
+  type = map(object({
+    environment      = string
+    apis             = optional(set(string), [])
+    monthly_budget   = optional(number)
+    labels           = optional(map(string), {})
+    inside_perimeter = optional(bool, true)
+    shared_network   = optional(bool, true)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for p in var.workload_projects : contains(var.environment_folders, p.environment)])
+    error_message = "Every workload project's environment must be one of environment_folders."
+  }
 }

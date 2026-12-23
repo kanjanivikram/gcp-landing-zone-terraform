@@ -6,6 +6,25 @@
 locals {
   access_policy_id = var.access_policy_id != null ? var.access_policy_id : google_access_context_manager_access_policy.main[0].name
   resources        = [for n in var.project_numbers : "projects/${n}"]
+
+  # The perimeter also stops the organization's own log sink and Terraform.
+  # These rules let them in; every other caller stays out.
+  ingress_rules = merge(
+    var.log_sink == null ? {} : {
+      audit-log-sink = {
+        identities = [var.log_sink.writer_identity]
+        resources  = ["projects/${var.log_sink.project_number}"]
+        service    = "logging.googleapis.com"
+      }
+    },
+    length(var.trusted_identities) == 0 ? {} : {
+      trusted-identities = {
+        identities = var.trusted_identities
+        resources  = ["*"]
+        service    = "*"
+      }
+    },
+  )
 }
 
 resource "google_access_context_manager_access_policy" "main" {
@@ -34,6 +53,37 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
         enable_restriction = true
         allowed_services   = ["RESTRICTED-SERVICES"]
       }
+
+      dynamic "ingress_policies" {
+        for_each = local.ingress_rules
+        content {
+          title = ingress_policies.key
+
+          ingress_from {
+            identities = ingress_policies.value.identities
+
+            sources {
+              access_level = "*"
+            }
+          }
+
+          ingress_to {
+            resources = ingress_policies.value.resources
+
+            operations {
+              service_name = ingress_policies.value.service
+
+              # A service name of * already covers every method.
+              dynamic "method_selectors" {
+                for_each = ingress_policies.value.service == "*" ? [] : ["*"]
+                content {
+                  method = method_selectors.value
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
@@ -46,6 +96,37 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
       vpc_accessible_services {
         enable_restriction = true
         allowed_services   = ["RESTRICTED-SERVICES"]
+      }
+
+      dynamic "ingress_policies" {
+        for_each = local.ingress_rules
+        content {
+          title = ingress_policies.key
+
+          ingress_from {
+            identities = ingress_policies.value.identities
+
+            sources {
+              access_level = "*"
+            }
+          }
+
+          ingress_to {
+            resources = ingress_policies.value.resources
+
+            operations {
+              service_name = ingress_policies.value.service
+
+              # A service name of * already covers every method.
+              dynamic "method_selectors" {
+                for_each = ingress_policies.value.service == "*" ? [] : ["*"]
+                content {
+                  method = method_selectors.value
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

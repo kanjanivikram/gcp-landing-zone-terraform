@@ -28,6 +28,15 @@ module "landing_zone" {
   vpc_sc_dry_run        = true
   lock_audit_log_bucket = false
 
+  vpc_sc_trusted_identities = var.vpc_sc_trusted_identities
+
+  # Optional layers. Each one stays off until you set it in terraform.tfvars.
+  enable_shared_network  = var.enable_shared_network
+  shared_network_subnets = var.shared_network_subnets
+  security_alert_email   = var.security_alert_email
+  github_pipeline        = var.github_pipeline
+  workload_projects      = var.workload_projects
+
   # Sandbox only: lets "terraform destroy" remove the folders and project.
   deletion_protection = false
 }
