@@ -1,0 +1,97 @@
+# Copy to .github/workflows/deploy.yml in your own private repository.
+# Pull requests plan. A merge to main applies. A weekday run looks for drift.
+name: landing-zone-deploy
+
+on:
+  pull_request:
+    paths: ["terraform/**"]
+  push:
+    branches: [main]
+    paths: ["terraform/**"]
+  schedule:
+    - cron: "17 6 * * 1-5"
+
+permissions:
+  contents: read
+
+env:
+  TF_DIR: terraform/environments/organization
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  plan:
+    # GitHub gives no identity token to pull requests from forks.
+    if: github.event_name == 'schedule' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAN_PROVIDER }}
+          service_account: ${{ vars.PLAN_SERVICE_ACCOUNT }}
+
+      - name: Write settings
+        env:
+          TFVARS: ${{ vars.LANDING_ZONE_TFVARS }}
+        run: printf '%s\n' "$TFVARS" > "$TF_DIR/ci.auto.tfvars"
+
+      # -lock=false because the plan identity can't write to the state bucket.
+      - name: Plan
+        run: |
+          terraform -chdir="$TF_DIR" init
+          code=0
+          terraform -chdir="$TF_DIR" plan -lock=false -no-color -detailed-exitcode > plan.txt 2>&1 || code=$?
+          cat plan.txt
+          { echo '```'; tail -c 60000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [[ $code -eq 1 ]]; then exit 1; fi
+          if [[ $code -eq 2 && $GITHUB_EVENT_NAME == schedule ]]; then
+            echo "::error::Someone changed the landing zone outside Terraform. The plan shows what."
+            exit 1
+          fi
+
+  apply:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Google Cloud only accepts the apply identity from this environment.
+    environment: production
+    concurrency: landing-zone-apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.APPLY_PROVIDER }}
+          service_account: ${{ vars.APPLY_SERVICE_ACCOUNT }}
+
+      - name: Write settings
+        env:
+          TFVARS: ${{ vars.LANDING_ZONE_TFVARS }}
+        run: printf '%s\n' "$TFVARS" > "$TF_DIR/ci.auto.tfvars"
+
+      - name: Apply
+        run: |
+          terraform -chdir="$TF_DIR" init
+          terraform -chdir="$TF_DIR" plan -out=tfplan
+          terraform -chdir="$TF_DIR" apply tfplan

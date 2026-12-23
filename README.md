@@ -2,13 +2,13 @@
 
 [![terraform-ci](https://github.com/kanjanivikram/gcp-landing-zone-terraform/actions/workflows/terraform-ci.yml/badge.svg)](https://github.com/kanjanivikram/gcp-landing-zone-terraform/actions/workflows/terraform-ci.yml)
 
-A secure-by-default Google Cloud organization foundation for teams in banking, insurance, healthcare and other regulated sectors, including those running AI workloads on Vertex AI. It sets up environment folders, encryption with customer-managed keys, complete audit logging, a data-exfiltration perimeter and around twenty organization policy guardrails.
+A secure-by-default Google Cloud organization foundation for teams in banking, insurance, healthcare and other regulated sectors, including those running AI workloads on Vertex AI. It sets up environment folders, encryption with customer-managed keys, complete audit logging, a data-exfiltration perimeter and 20 organization policy guardrails. Four more layers are ready to switch on: a Shared VPC with no route to the internet, security alerts, workload projects with budgets, and a GitHub pipeline that deploys without stored keys.
 
 It follows the ideas of Google Cloud's enterprise foundations blueprint and Secure Cloud Foundations, kept small enough to read in one sitting.
 
 ## Architecture
 
-![Landing zone architecture: organization controls, four environment folders, a VPC Service Controls perimeter and a central CMEK-encrypted audit log bucket](docs/images/landing-zone-architecture.svg)
+![Landing zone architecture: organization controls, four environment folders, a VPC Service Controls perimeter, a central CMEK-encrypted audit log bucket, and optional network, alerting and pipeline layers](docs/images/landing-zone-architecture.svg)
 
 1. The platform team applies this module with Terraform at the organization level.
 2. Organization policies, IAM and audit configuration are inherited by every folder and project.
@@ -18,7 +18,11 @@ It follows the ideas of Google Cloud's enterprise foundations blueprint and Secu
 6. Essential Contacts sends security, technical, legal and suspension notices to the security team.
 7. A caller outside the perimeter tries to reach a restricted API. Dry-run mode logs the attempt; enforced mode blocks it, even with valid credentials.
 
-Dashed boxes are your own workload projects. The module doesn't create them: list their project numbers in `vpc_sc_project_numbers` to bring them inside the perimeter.
+8. Optional: 13 alerts read the central bucket and email the security team when someone changes owners, logging, firewalls, keys, guardrails or the perimeter.
+9. Optional: a Shared VPC gives workloads private addresses and one way out, to Google APIs through the restricted VIP.
+10. Optional: GitHub Actions plans on pull requests and applies from `main`. It signs in with Workload Identity Federation, so there's no key to leak.
+
+Dashed boxes are your own workloads. Create their projects with `workload_projects`, or list existing ones in `vpc_sc_project_numbers` to bring them inside the perimeter.
 
 ## What it creates
 
@@ -27,10 +31,29 @@ Dashed boxes are your own workload projects. The module doesn't create them: lis
 | Hierarchy | One folder per environment, with optional Folder Admin for a Google group |
 | Encryption | A Cloud KMS key ring with an HSM-backed key (FIPS 140-2 Level 3) on 90-day rotation that encrypts the central audit logs |
 | Audit logging | A sink at the organization (or test folder) that sends Admin Activity, System Event, Policy Denied, Access Transparency and **Data Access** logs from every project to one CMEK-encrypted bucket, queryable with Log Analytics, with optional bucket lock for tamper-proof retention |
-| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Secret Manager, Sensitive Data Protection, KMS and Logging. It starts in dry-run so you can review violations before enforcing |
+| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Secret Manager, Sensitive Data Protection, KMS and Logging. It starts in dry-run so you can review violations before enforcing. Once enforced, only the audit log sink and the identities you name get in from outside |
 | Guardrails | Org policies that block service account keys, external VM IPs, default networks, public Cloud SQL and public buckets, and that require OS Login, Shielded VMs, approved locations and (optionally) CMEK and domain-restricted sharing |
 | AI guardrails | Vertex AI kept inside the perimeter; Vertex AI Workbench notebooks blocked from public IPs, root access, terminals and file downloads, and forced to auto-upgrade |
 | Incident readiness | Essential Contacts so security, legal and suspension notices reach the right group |
+
+### Optional layers
+
+All four are off by default. Each one turns on when you set its variable.
+
+| Layer | Variable | What you get |
+|---|---|---|
+| Shared VPC | `enable_shared_network`, `shared_network_subnets` | A host project whose network has no default route. A firewall policy denies and logs all other egress, and is evaluated before any firewall rule a team adds. Private DNS sends `googleapis.com`, `gcr.io` and `pkg.dev` to `restricted.googleapis.com`. SSH and RDP come in only through Identity-Aware Proxy. Flow logs and DNS query logs are on |
+| Security alerts | `security_alert_email` | 13 alerts on the central bucket, so one set covers every project. Eight of them are CIS Google Cloud benchmark controls 2.5 to 2.12. Each email says who made the change, where, and what to do next |
+| Workload projects | `workload_projects` | Projects in the right folder with labels, a budget that warns at 50%, 90% and 100%, a Shared VPC attachment and a place in the perimeter |
+| GitHub pipeline | `github_pipeline` | A CI/CD project with one identity for plan and another for apply, plus an encrypted, versioned state bucket. Only `main`, running in a protected GitHub environment, can apply. See [`examples/github-actions`](examples/github-actions) |
+
+### What has been tested
+
+| Part | Validation, lint, scan and unit tests | Deployed to real Google Cloud |
+|---|---|---|
+| Folders, organization policies, central logging | Yes | Yes, in a test folder in December 2026, then destroyed |
+| VPC Service Controls | Yes | In dry-run. The ingress rules were added later, and enforced mode hasn't been deployed |
+| The four optional layers | Yes | Not yet. Try them in a test folder first |
 
 ## Why this matters for AI in regulated industries
 
@@ -39,7 +62,7 @@ Dashed boxes are your own workload projects. The module doesn't create them: lis
 - **Keys stay with you.** With `cmek_required_services`, Vertex AI, BigQuery and Cloud Storage refuse to create resources unless they use your key.
 - **Data stays in region.** `gcp.resourceLocations` keeps training data, embeddings and endpoints in approved regions.
 
-See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each control maps to PCI DSS v4.0, HIPAA, SOC 2, NIST SP 800-53, the NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
+See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each control maps to the CIS Google Cloud benchmark, PCI DSS v4.0, HIPAA, SOC 2, NIST SP 800-53, the NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
 
 ## What's in this repo
 
@@ -50,8 +73,15 @@ See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each cont
 | `terraform/modules/central-logging` | Logging project, HSM key, encrypted audit bucket, log sink, Data Access logs |
 | `terraform/modules/org-policies` | Organization policy guardrails |
 | `terraform/modules/vpc-service-controls` | Access policy and service perimeter |
+| `terraform/modules/shared-network` | Optional: Shared VPC, firewall policy, private DNS |
+| `terraform/modules/security-alerts` | Optional: log metrics and alert policies |
+| `terraform/modules/workload-project` | Optional: one workload project with a budget |
+| `terraform/modules/github-pipeline` | Optional: keyless deploy identities and the state bucket |
 | `terraform/environments/sandbox` | **What you deploy.** A full landing zone inside one test folder |
-| `docs/` | Diagram and compliance mapping |
+| `terraform/tests`, `terraform/modules/*/tests` | Unit tests. They need no cloud account |
+| `scripts/sabotage-tests.sh` | Weakens 19 controls one at a time and checks that a test fails each time |
+| `examples/github-actions` | A deploy workflow for your own repository |
+| `docs/` | Diagram, [design decisions](docs/decisions.md) and [compliance mapping](docs/compliance-mapping.md) |
 
 ## Deploy it
 
@@ -69,6 +99,8 @@ You need a Google Cloud organization, a billing account, the `gcloud` CLI and Te
 
 Organization Administrator can set the IAM policies that Security Admin covers, but it doesn't include the logging or Access Context Manager roles.
 
+Two optional layers need more. The Shared VPC needs Compute Shared VPC Admin on the organization or test folder. The GitHub pipeline needs Security Admin on the organization and Billing Account Administrator, because it grants roles in both places. Budgets need Billing Account Costs Manager.
+
 **2. Get the code, sign in and turn on the APIs**
 
 ```bash
@@ -81,6 +113,10 @@ gcloud services enable accesscontextmanager.googleapis.com cloudbilling.googleap
   cloudkms.googleapis.com cloudresourcemanager.googleapis.com essentialcontacts.googleapis.com \
   iam.googleapis.com logging.googleapis.com orgpolicy.googleapis.com serviceusage.googleapis.com \
   --project "$QUOTA_PROJECT"
+
+# Only if you turn on the optional layers
+gcloud services enable billingbudgets.googleapis.com compute.googleapis.com dns.googleapis.com \
+  monitoring.googleapis.com storage.googleapis.com --project "$QUOTA_PROJECT"
 ```
 
 **3. Create the test folder and write your settings**
@@ -176,7 +212,7 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 
 1. Apply to a test folder, then read the organization-level plan carefully.
 2. Leave `vpc_sc_dry_run = true` and watch the dry-run violation logs for two to four weeks.
-3. Add ingress and egress rules for legitimate flows, then set `vpc_sc_dry_run = false`.
+3. Add whoever runs Terraform to `vpc_sc_trusted_identities`, then set `vpc_sc_dry_run = false`. Skip the first part and your next `terraform plan` gets blocked; Terraform warns you if you do. The audit log sink and the GitHub pipeline are let through for you.
 4. Turn on `cmek_required_services` once every workload has keys.
 5. In production only, set `lock_audit_log_bucket = true`. This cannot be undone.
 
@@ -203,19 +239,39 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 | `vpc_sc_dry_run` | Log-only perimeter | `true` |
 | `vpc_sc_project_numbers` | Workload projects inside the perimeter | `[]` |
 | `vpc_sc_restricted_services` | APIs protected by the perimeter | 9 services |
+| `vpc_sc_trusted_identities` | Users, groups and service accounts let in from outside the perimeter | `[]` |
 | `boolean_org_policies` | Boolean constraints to enforce | 18 constraints |
 | `allowed_locations` | `gcp.resourceLocations` values | `["in:us-locations"]` |
 | `allowed_customer_ids` | Domain-restricted sharing | `[]` |
 | `cmek_required_services` | Services that must use CMEK | `[]` |
 | `security_contact_email` | Essential Contacts address | `null` |
+| `enable_shared_network` | Add the Shared VPC | `false` |
+| `shared_network_subnets` | Subnets by name: region, CIDR and secondary ranges | `{}` |
+| `security_alert_email` | Add the alerts and send them here | `null` |
+| `workload_projects` | Projects by name: environment, APIs, budget, labels | `{}` |
+| `github_pipeline` | Numeric repository and owner IDs, branch, environment | `null` |
 
 ## Outputs
 
-`folder_ids`, `logging_project_id`, `audit_log_bucket_id`, `audit_log_kms_key_id`, `audit_sink_writer_identity`, `access_policy_id`, `service_perimeter_name`, `enforced_org_policies`.
+`folder_ids`, `logging_project_id`, `audit_log_bucket_id`, `audit_log_kms_key_id`, `audit_sink_writer_identity`, `access_policy_id`, `service_perimeter_name`, `enforced_org_policies`, `shared_network`, `security_alerts`, `workload_project_ids`, `github_pipeline`.
 
-## CI
+## How it's checked
 
-Every push runs `terraform fmt`, `terraform validate` on the landing zone, every module and every environment, `tflint`, and a **checkov** security and compliance scan. See [`SECURITY.md`](SECURITY.md).
+Every pull request runs three jobs:
+
+- `terraform fmt`, `terraform validate` on every module and environment, and `tflint` with the Google Cloud rules
+- 40 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 19 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
+- a `checkov` scan. Each exception sits next to its resource as a comment with the reason
+
+Run the tests yourself:
+
+```bash
+cd terraform/modules/shared-network
+terraform init -backend=false
+terraform test
+```
+
+GitHub Actions are pinned to commit SHAs, and Dependabot proposes updates every month. See [`SECURITY.md`](SECURITY.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Related
 
