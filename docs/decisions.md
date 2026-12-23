@@ -14,6 +14,8 @@ A new perimeter almost always blocks something nobody thought of, so it logs vio
 
 Two callers are never optional. An aggregated sink writes to the logging project from outside the perimeter, and [Google requires an ingress rule for its writer identity](https://docs.cloud.google.com/logging/docs/export/aggregated_sinks). Without the rule, enforcing the perimeter stops the audit trail. Terraform also runs from outside. Both get their own ingress rule, limited to named identities.
 
+Enforcing adds the blocking rules and keeps the dry-run ones next to them, with the same content. Swapping one for the other doesn't work: the Terraform provider empties the dry-run block instead of removing it, and Google's API refuses that. Keeping both also gives you a place to try the next change before it blocks anything.
+
 The cost: a trusted identity can reach every API in the perimeter. IAM still decides what it can do there, so keep the list short.
 
 ## 3. Deny egress in a firewall policy

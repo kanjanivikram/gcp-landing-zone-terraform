@@ -79,7 +79,7 @@ See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each cont
 | `terraform/modules/github-pipeline` | Optional: keyless deploy identities and the state bucket |
 | `terraform/environments/sandbox` | **What you deploy.** A full landing zone inside one test folder |
 | `terraform/tests`, `terraform/modules/*/tests` | Unit tests. They need no cloud account |
-| `scripts/sabotage-tests.sh` | Weakens 19 controls one at a time and checks that a test fails each time |
+| `scripts/sabotage-tests.sh` | Weakens 20 controls one at a time and checks that a test fails each time |
 | `examples/github-actions` | A deploy workflow for your own repository |
 | `docs/` | Diagram, [design decisions](docs/decisions.md) and [compliance mapping](docs/compliance-mapping.md) |
 
@@ -99,7 +99,9 @@ You need a Google Cloud organization, a billing account, the `gcloud` CLI and Te
 
 Organization Administrator can set the IAM policies that Security Admin covers, but it doesn't include the logging or Access Context Manager roles.
 
-Two optional layers need more. The Shared VPC needs Compute Shared VPC Admin on the organization or test folder. The GitHub pipeline needs Security Admin on the organization and Billing Account Administrator, because it grants roles in both places. Budgets need Billing Account Costs Manager.
+The billing account also needs room for new projects. The core creates one project, the Shared VPC and the GitHub pipeline add one each, and so does every workload project. New billing accounts often allow only 5 linked projects. [Ask for more](https://support.google.com/code/contact/billing_quota_increase) before you turn everything on.
+
+Two optional layers need more roles. The Shared VPC needs Compute Shared VPC Admin on the organization or test folder. The GitHub pipeline needs Security Admin on the organization and Billing Account Administrator, because it grants roles in both places. Budgets need Billing Account Costs Manager.
 
 **2. Get the code, sign in and turn on the APIs**
 
@@ -164,6 +166,13 @@ gcloud resource-manager folders delete FOLDER_ID
 ```
 
 Google Cloud keeps the deleted logging project for 30 days before it erases it. Each deployment gets a new project ID, so you can deploy again right away.
+
+### If the deploy stops
+
+| Error | What to do |
+|---|---|
+| `Cloud billing quota exceeded` | The billing account has no room for another project. Unlink one or ask for a higher quota. Terraform has already deleted the half-made project and its ID can't be used again, so ask for a new one: `terraform apply -replace='module.landing_zone.module.central_logging.random_id.suffix'`. Use the module named in the error |
+| `dial tcp ... connection refused` or `cannot assign requested address`, in Cloud Shell | Cloud Shell limits how many connections open at once. Run it again with `terraform apply -parallelism=4` |
 
 ### Roll it out to the whole organization
 
@@ -260,7 +269,7 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 Every pull request runs three jobs:
 
 - `terraform fmt`, `terraform validate` on every module and environment, and `tflint` with the Google Cloud rules
-- 40 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 19 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
+- 41 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 20 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
 - a `checkov` scan. Each exception sits next to its resource as a comment with the reason
 
 Run the tests yourself:

@@ -30,8 +30,14 @@ run "enforced_mode_blocks" {
   }
 
   assert {
-    condition     = length(google_access_context_manager_service_perimeter.regulated.status) == 1 && length(google_access_context_manager_service_perimeter.regulated.spec) == 0
+    condition     = length(google_access_context_manager_service_perimeter.regulated.status) == 1
     error_message = "Enforced mode must fill status."
+  }
+
+  # Dropping spec here made the API refuse the change from dry-run to enforced.
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.regulated.spec) == 1 && google_access_context_manager_service_perimeter.regulated.use_explicit_dry_run_spec == true
+    error_message = "Enforcing must keep the dry-run rules, or the switch from dry-run fails."
   }
 
   assert {

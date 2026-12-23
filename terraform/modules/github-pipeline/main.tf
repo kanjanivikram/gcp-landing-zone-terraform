@@ -75,6 +75,7 @@ locals {
       "roles/resourcemanager.folderAdmin",
       "roles/resourcemanager.projectCreator",
       "roles/resourcemanager.projectDeleter",
+      "roles/resourcemanager.projectMover", # the only narrow role that can update a project
       "roles/serviceusage.serviceUsageAdmin",
       "roles/storage.admin",
     ]
