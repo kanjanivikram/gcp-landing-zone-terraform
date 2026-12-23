@@ -30,6 +30,8 @@ resource "random_id" "suffix" {
 }
 
 resource "google_project" "logging" {
+  #checkov:skip=CKV2_GCP_5:Audit logging is set for every project at once, on the organization or folder, in modules/central-logging
+
   name                = "${var.project_prefix}-logging"
   project_id          = "${var.project_prefix}-logging-${random_id.suffix.hex}"
   folder_id           = var.folder_id
@@ -65,6 +67,8 @@ resource "google_kms_key_ring" "logging" {
 }
 
 resource "google_kms_crypto_key" "audit_logs" {
+  #checkov:skip=CKV_GCP_82:prevent_destroy can't be a variable and would block sandbox teardown. Google keeps destroyed keys for 30 days, the project is protected from deletion, and an alert fires
+
   name            = "audit-logs"
   key_ring        = google_kms_key_ring.logging.id
   rotation_period = var.kms_rotation_period
