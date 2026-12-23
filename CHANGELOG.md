@@ -18,6 +18,7 @@
 
 ### Changed
 
+- The Google provider moved from version 7 to 8. None of the resources used here are in the [version 8 breaking changes](https://registry.terraform.io/providers/hashicorp/google/latest/docs/guides/version_8_upgrade). Run `terraform init -upgrade` once
 - `checkov` findings now fail the build
 - GitHub Actions are pinned to commit SHAs
 

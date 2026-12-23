@@ -51,7 +51,7 @@ All four are off by default. Each one turns on when you set its variable.
 
 | Part | Validation, lint, scan and unit tests | Deployed to real Google Cloud |
 |---|---|---|
-| Folders, organization policies, central logging | Yes | Yes, in a test folder in December 2026, then destroyed |
+| Folders, organization policies, central logging | Yes | Yes, in a test folder in December 2026 with Google provider 7, then destroyed. Not yet with provider 8 |
 | VPC Service Controls | Yes | In dry-run. The ingress rules were added later, and enforced mode hasn't been deployed |
 | The four optional layers | Yes | Not yet. Try them in a test folder first |
 
