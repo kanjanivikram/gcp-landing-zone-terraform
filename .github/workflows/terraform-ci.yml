@@ -83,7 +83,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Blocks the merge. Every exception is written next to the resource, with
+      # Fails the build on any finding. Every exception is written next to the resource, with
       # the reason, as a checkov:skip comment.
       - name: checkov
         uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0

@@ -10,7 +10,7 @@ Only the latest commit on `main` gets fixes.
 
 ## How this repository is checked
 
-Every pull request and every push to `main` runs these. Any failure blocks the merge.
+Every pull request and every push to `main` runs these. Any failure turns the build red.
 
 | Check | Tool |
 |---|---|
