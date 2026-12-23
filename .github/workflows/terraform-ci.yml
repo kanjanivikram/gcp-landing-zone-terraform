@@ -65,6 +65,10 @@ jobs:
           done
           exit "$failed"
 
+      # Weakens one control at a time and checks that a test fails.
+      - name: Test the tests
+        run: scripts/sabotage-tests.sh
+
   security-scan:
     name: Security scan
     runs-on: ubuntu-latest

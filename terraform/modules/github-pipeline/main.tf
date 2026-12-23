@@ -21,10 +21,29 @@ locals {
     }
   }
 
-  # Roles that Google Cloud only accepts at the organization.
+  # Roles needed at the organization even when the landing zone sits in a
+  # folder. Security Reviewer lets Terraform read back the grants made here.
   organization_roles = {
-    plan  = ["roles/accesscontextmanager.policyReader", "roles/orgpolicy.policyViewer"]
-    apply = ["roles/accesscontextmanager.policyAdmin", "roles/orgpolicy.policyAdmin"]
+    plan = [
+      "roles/accesscontextmanager.policyReader",
+      "roles/iam.securityReviewer",
+      "roles/orgpolicy.policyViewer",
+    ]
+    apply = [
+      "roles/accesscontextmanager.policyAdmin",
+      "roles/iam.securityReviewer",
+      "roles/orgpolicy.policyAdmin",
+    ]
+  }
+
+  billing_roles = {
+    plan  = ["roles/billing.viewer"]
+    apply = ["roles/billing.costsManager", "roles/billing.user"]
+  }
+
+  state_roles = {
+    plan  = ["roles/storage.legacyBucketReader", "roles/storage.objectViewer"]
+    apply = ["roles/storage.objectAdmin"]
   }
 
   # Everything else is granted on the landing zone's parent.
@@ -32,10 +51,10 @@ locals {
     plan = [
       "roles/browser",
       "roles/cloudkms.viewer",
-      "roles/compute.networkViewer",
+      "roles/compute.viewer",
       "roles/dns.reader",
       "roles/essentialcontacts.viewer",
-      "roles/iam.securityReviewer",
+      "roles/iam.serviceAccountViewer",
       "roles/iam.workloadIdentityPoolViewer",
       "roles/logging.viewer",
       "roles/monitoring.viewer",
@@ -68,6 +87,14 @@ locals {
   parent_grants = merge([
     for identity, roles in local.parent_roles : { for role in roles : "${identity} ${role}" => { identity = identity, role = role } }
   ]...)
+
+  billing_grants = merge([
+    for identity, roles in local.billing_roles : { for role in roles : "${identity} ${role}" => { identity = identity, role = role } }
+  ]...)
+
+  state_grants = merge([
+    for identity, roles in local.state_roles : { for role in roles : "${identity} ${role}" => { identity = identity, role = role } }
+  ]...)
 }
 
 # ---------------------------------------------------------------------------
@@ -90,15 +117,22 @@ resource "google_project" "cicd" {
   labels              = var.labels
 }
 
+# This is also the pipeline's quota project, so every API that the landing zone
+# calls has to be on here, not only the ones this project uses itself.
 resource "google_project_service" "cicd" {
   for_each = toset([
     "accesscontextmanager.googleapis.com",
+    "billingbudgets.googleapis.com",
     "cloudbilling.googleapis.com",
     "cloudkms.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "compute.googleapis.com",
+    "dns.googleapis.com",
     "essentialcontacts.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "logging.googleapis.com",
+    "monitoring.googleapis.com",
     "orgpolicy.googleapis.com",
     "serviceusage.googleapis.com",
     "storage.googleapis.com",
@@ -200,12 +234,12 @@ resource "google_folder_iam_member" "parent_roles" {
   member = google_service_account.terraform[each.value.identity].member
 }
 
-resource "google_billing_account_iam_member" "apply" {
-  for_each = toset(["roles/billing.costsManager", "roles/billing.user"])
+resource "google_billing_account_iam_member" "billing_roles" {
+  for_each = local.billing_grants
 
   billing_account_id = var.billing_account
-  role               = each.key
-  member             = google_service_account.terraform["apply"].member
+  role               = each.value.role
+  member             = google_service_account.terraform[each.value.identity].member
 }
 
 resource "google_project_iam_member" "quota" {
@@ -301,12 +335,9 @@ resource "google_storage_bucket" "state" {
 }
 
 resource "google_storage_bucket_iam_member" "state" {
-  for_each = {
-    plan  = "roles/storage.objectViewer"
-    apply = "roles/storage.objectAdmin"
-  }
+  for_each = local.state_grants
 
   bucket = google_storage_bucket.state.name
-  role   = each.value
-  member = google_service_account.terraform[each.key].member
+  role   = each.value.role
+  member = google_service_account.terraform[each.value.identity].member
 }

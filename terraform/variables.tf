@@ -234,6 +234,17 @@ variable "vpc_sc_restricted_services" {
   ]
 }
 
+variable "vpc_sc_trusted_identities" {
+  description = "Who may reach the perimeter from outside, for example [\"group:gcp-platform@example.com\"]. Add whoever runs Terraform before you enforce. The GitHub pipeline is added for you."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for i in var.vpc_sc_trusted_identities : can(regex("^(user|group|serviceAccount):.+@.+$", i))])
+    error_message = "Write each identity as user:EMAIL, group:EMAIL or serviceAccount:EMAIL."
+  }
+}
+
 variable "workload_projects" {
   description = "Workload projects to create, keyed by project name. Each one lands in its environment folder with labels, a budget and, by default, a place in the perimeter and the Shared VPC."
   type = map(object({

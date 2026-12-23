@@ -9,6 +9,12 @@ locals {
     component  = "landing-zone"
     data_class = "restricted"
   }
+
+  # The pipeline runs outside the perimeter, so it needs a way in too.
+  trusted_identities = concat(
+    var.vpc_sc_trusted_identities,
+    flatten([for pipeline in module.github_pipeline : [for email in values(pipeline.service_accounts) : "serviceAccount:${email}"]]),
+  )
 }
 
 module "org_policies" {
@@ -61,12 +67,30 @@ module "vpc_service_controls" {
   name_prefix         = var.project_prefix
   dry_run             = var.vpc_sc_dry_run
   restricted_services = var.vpc_sc_restricted_services
+  trusted_identities  = local.trusted_identities
+
+  log_sink = {
+    writer_identity = module.central_logging.sink_writer_identity
+    project_number  = module.central_logging.project_number
+  }
+
   project_numbers = concat(
     [module.central_logging.project_number],
     [for network in module.shared_network : network.host_project_number],
     [for name, project in module.workload_projects : project.project_number if var.workload_projects[name].inside_perimeter],
     var.vpc_sc_project_numbers,
   )
+
+  # Turning on Log Analytics fails inside an enforced perimeter, so the log
+  # bucket has to be finished first.
+  depends_on = [module.central_logging]
+}
+
+check "terraform_can_reach_the_perimeter" {
+  assert {
+    condition     = !var.enable_vpc_service_controls || var.vpc_sc_dry_run || length(local.trusted_identities) > 0
+    error_message = "The perimeter is enforced and nobody outside it is trusted, so the next terraform plan will be blocked. Add whoever runs Terraform to vpc_sc_trusted_identities."
+  }
 }
 
 resource "google_essential_contacts_contact" "security" {

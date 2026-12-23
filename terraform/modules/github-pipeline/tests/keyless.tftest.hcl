@@ -30,8 +30,11 @@ run "only_main_can_apply" {
   }
 
   assert {
-    condition     = length(setintersection(keys(google_iam_workload_identity_pool_provider.github["plan"].attribute_mapping), ["attribute.apply_repository"])) == 0
-    error_message = "A plan token must never carry the attribute that the apply binding matches."
+    condition = setintersection(
+      keys(google_iam_workload_identity_pool_provider.github["plan"].attribute_mapping),
+      keys(google_iam_workload_identity_pool_provider.github["apply"].attribute_mapping),
+    ) == toset(["google.subject"])
+    error_message = "Plan and apply tokens must not share an attribute, or a pull request could match the apply binding."
   }
 }
 
@@ -40,20 +43,27 @@ run "plan_identity_is_read_only" {
 
   assert {
     condition = alltrue([
-      for role in concat(local.organization_roles.plan, local.parent_roles.plan) :
+      for role in concat(local.organization_roles.plan, local.parent_roles.plan, local.billing_roles.plan, local.state_roles.plan) :
       can(regex("(?i)(viewer|reader|reviewer|browser)$", role))
     ])
     error_message = "Anyone who can open a pull request uses the plan identity, so it must only read."
   }
 
   assert {
-    condition     = google_storage_bucket_iam_member.state["plan"].role == "roles/storage.objectViewer"
-    error_message = "Pull requests must not be able to change state."
-  }
-
-  assert {
     condition     = alltrue([for role in concat(local.organization_roles.apply, local.parent_roles.apply) : !contains(["roles/owner", "roles/editor"], role)])
     error_message = "No basic roles, even for apply."
+  }
+}
+
+run "quota_project_has_every_api" {
+  command = plan
+
+  assert {
+    condition = length(setsubtract(
+      ["billingbudgets.googleapis.com", "compute.googleapis.com", "dns.googleapis.com", "logging.googleapis.com", "monitoring.googleapis.com"],
+      keys(google_project_service.cicd),
+    )) == 0
+    error_message = "The pipeline bills its API calls to this project, so the APIs of every layer must be on here."
   }
 }
 

@@ -40,6 +40,55 @@ run "enforced_mode_blocks" {
   }
 }
 
+run "audit_logs_still_arrive_when_enforced" {
+  command = plan
+
+  variables {
+    dry_run = false
+    log_sink = {
+      writer_identity = "serviceAccount:o123@gcp-sa-logging.iam.gserviceaccount.com"
+      project_number  = "111"
+    }
+  }
+
+  assert {
+    condition = anytrue([
+      for rule in google_access_context_manager_service_perimeter.regulated.status[0].ingress_policies :
+      contains(rule.ingress_from[0].identities, "serviceAccount:o123@gcp-sa-logging.iam.gserviceaccount.com") &&
+      contains(rule.ingress_to[0].resources, "projects/111") &&
+      contains(rule.ingress_to[0].operations[*].service_name, "logging.googleapis.com")
+    ])
+    error_message = "An enforced perimeter blocks the log sink unless an ingress rule lets its writer in. The audit trail would stop."
+  }
+}
+
+run "nobody_else_gets_in" {
+  command = plan
+
+  assert {
+    condition     = length(google_access_context_manager_service_perimeter.regulated.spec[0].ingress_policies) == 0
+    error_message = "No ingress rule may exist unless it was asked for."
+  }
+}
+
+run "trusted_identities_get_in" {
+  command = plan
+
+  variables {
+    trusted_identities = ["group:gcp-platform@example.com"]
+  }
+
+  assert {
+    condition     = one(google_access_context_manager_service_perimeter.regulated.spec[0].ingress_policies).ingress_from[0].identities == toset(["group:gcp-platform@example.com"]) || tolist(one(google_access_context_manager_service_perimeter.regulated.spec[0].ingress_policies).ingress_from[0].identities) == tolist(["group:gcp-platform@example.com"])
+    error_message = "Only the listed identities may pass."
+  }
+
+  assert {
+    condition     = one(google_access_context_manager_service_perimeter.regulated.spec[0].ingress_policies).ingress_from[0].identity_type == null
+    error_message = "Never open the perimeter to a whole class of identities."
+  }
+}
+
 run "new_policy_is_scoped_to_the_folder" {
   command = plan
 

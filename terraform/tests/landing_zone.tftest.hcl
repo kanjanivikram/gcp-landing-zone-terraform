@@ -40,6 +40,26 @@ mock_provider "google" {
       member = "serviceAccount:terraform@acme.iam.gserviceaccount.com"
     }
   }
+
+  mock_resource "google_iam_workload_identity_pool_provider" {
+    defaults = { name = "projects/444444444444/locations/global/workloadIdentityPools/github/providers/github" }
+  }
+
+  mock_resource "google_logging_organization_sink" {
+    defaults = { writer_identity = "serviceAccount:o123@gcp-sa-logging.iam.gserviceaccount.com" }
+  }
+
+  mock_resource "google_logging_folder_sink" {
+    defaults = { writer_identity = "serviceAccount:f111@gcp-sa-logging.iam.gserviceaccount.com" }
+  }
+
+  mock_data "google_logging_project_cmek_settings" {
+    defaults = { service_account_id = "cmek-p444@gcp-sa-logging.iam.gserviceaccount.com" }
+  }
+
+  mock_data "google_storage_project_service_account" {
+    defaults = { member = "serviceAccount:service-444@gs-project-accounts.iam.gserviceaccount.com" }
+  }
 }
 
 mock_provider "random" {}
@@ -108,6 +128,35 @@ run "everything_on" {
   assert {
     condition     = toset(keys(output.github_pipeline.workload_identity_providers)) == toset(["plan", "apply"])
     error_message = "Plan and apply need separate identities."
+  }
+
+  assert {
+    condition     = length(module.vpc_service_controls[0].project_numbers) == 3
+    error_message = "The logging, network and workload projects belong inside the perimeter. The pipeline project stays outside."
+  }
+
+  assert {
+    condition     = contains(local.trusted_identities, "serviceAccount:terraform@acme.iam.gserviceaccount.com")
+    error_message = "The pipeline must be let through the perimeter, or it locks itself out once it's enforced."
+  }
+}
+
+run "enforcing_without_a_way_in_warns" {
+  command = plan
+
+  variables {
+    vpc_sc_dry_run = false
+  }
+
+  expect_failures = [check.terraform_can_reach_the_perimeter]
+}
+
+run "enforcing_with_a_way_in_is_fine" {
+  command = plan
+
+  variables {
+    vpc_sc_dry_run            = false
+    vpc_sc_trusted_identities = ["group:gcp-platform@example.com"]
   }
 }
 

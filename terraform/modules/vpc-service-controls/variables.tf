@@ -10,6 +10,15 @@ variable "dry_run" {
   default     = true
 }
 
+variable "log_sink" {
+  description = "Central log sink that must reach the logging project inside the perimeter. Without it, an enforced perimeter blocks the organization's audit logs."
+  type = object({
+    writer_identity = string
+    project_number  = string
+  })
+  default = null
+}
+
 variable "name_prefix" {
   description = "Prefix for the access policy and perimeter names."
   type        = string
@@ -34,4 +43,10 @@ variable "scope_folder" {
   description = "Limit a new access policy to one folder (folders/NNN). Null covers the whole organization."
   type        = string
   default     = null
+}
+
+variable "trusted_identities" {
+  description = "Users, groups or service accounts allowed through the perimeter from outside, such as the ones that run Terraform."
+  type        = list(string)
+  default     = []
 }
