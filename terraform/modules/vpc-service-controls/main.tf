@@ -52,7 +52,7 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
 
     vpc_accessible_services {
       enable_restriction = true
-      allowed_services   = ["RESTRICTED-SERVICES"]
+      allowed_services   = concat(["RESTRICTED-SERVICES"], var.accessible_services)
     }
 
     dynamic "ingress_policies" {
@@ -95,7 +95,7 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
 
       vpc_accessible_services {
         enable_restriction = true
-        allowed_services   = ["RESTRICTED-SERVICES"]
+        allowed_services   = concat(["RESTRICTED-SERVICES"], var.accessible_services)
       }
 
       dynamic "ingress_policies" {

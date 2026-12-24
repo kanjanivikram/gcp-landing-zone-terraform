@@ -5,6 +5,7 @@ variables {
   name_prefix         = "acme-bank"
   project_numbers     = ["111", "222"]
   restricted_services = ["storage.googleapis.com", "aiplatform.googleapis.com"]
+  accessible_services = ["sts.googleapis.com"]
   access_policy_id    = "987654321"
 }
 
@@ -106,5 +107,23 @@ run "new_policy_is_scoped_to_the_folder" {
   assert {
     condition     = google_access_context_manager_access_policy.main[0].scopes == tolist(["folders/111111111111"])
     error_message = "A test deployment must not create an organization-wide access policy."
+  }
+}
+
+# GKE nodes need more than the protected services. Without these, enforcing
+# the perimeter cuts off Workload Identity, image streaming and autoscaling.
+run "gke_plumbing_stays_reachable" {
+  command = plan
+
+  variables {
+    dry_run = false
+  }
+
+  assert {
+    condition = alltrue([
+      for mode in ["spec", "status"] :
+      toset(google_access_context_manager_service_perimeter.regulated[mode][0].vpc_accessible_services[0].allowed_services) == toset(["RESTRICTED-SERVICES", "sts.googleapis.com"])
+    ])
+    error_message = "Networks inside the perimeter must reach the accessible services in both modes."
   }
 }

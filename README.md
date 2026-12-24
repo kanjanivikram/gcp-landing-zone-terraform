@@ -31,7 +31,7 @@ Dashed boxes are your own workloads. Create their projects with `workload_projec
 | Hierarchy | One folder per environment, with optional Folder Admin for a Google group |
 | Encryption | A Cloud KMS key ring with an HSM-backed key (FIPS 140-2 Level 3) on 90-day rotation that encrypts the central audit logs |
 | Audit logging | A sink at the organization (or test folder) that sends Admin Activity, System Event, Policy Denied, Access Transparency and **Data Access** logs from every project to one CMEK-encrypted bucket, queryable with Log Analytics, with optional bucket lock for tamper-proof retention |
-| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Secret Manager, Sensitive Data Protection, KMS and Logging. It starts in dry-run so you can review violations before enforcing. Once enforced, only the audit log sink and the identities you name get in from outside |
+| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Artifact Registry, Secret Manager, Sensitive Data Protection, KMS, Logging and Monitoring. It starts in dry-run so you can review violations before enforcing. Once enforced, only the audit log sink and the identities you name get in from outside |
 | Guardrails | Org policies that block service account keys, external VM IPs, default networks, public Cloud SQL and public buckets, and that require OS Login, Shielded VMs, approved locations and (optionally) CMEK and domain-restricted sharing |
 | AI guardrails | Vertex AI kept inside the perimeter; Vertex AI Workbench notebooks blocked from public IPs, root access, terminals and file downloads, and forced to auto-upgrade |
 | Incident readiness | Essential Contacts so security, legal and suspension notices reach the right group |
@@ -247,7 +247,8 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 | `access_policy_id` | Existing access policy to reuse | `null` |
 | `vpc_sc_dry_run` | Log-only perimeter | `true` |
 | `vpc_sc_project_numbers` | Workload projects inside the perimeter | `[]` |
-| `vpc_sc_restricted_services` | APIs protected by the perimeter | 9 services |
+| `vpc_sc_restricted_services` | APIs protected by the perimeter | 11 services |
+| `vpc_sc_accessible_services` | Other APIs that workloads inside the perimeter may call | The 4 that GKE needs |
 | `vpc_sc_trusted_identities` | Users, groups and service accounts let in from outside the perimeter | `[]` |
 | `boolean_org_policies` | Boolean constraints to enforce | 18 constraints |
 | `allowed_locations` | `gcp.resourceLocations` values | `["in:us-locations"]` |
@@ -269,7 +270,7 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 Every pull request runs three jobs:
 
 - `terraform fmt`, `terraform validate` on every module and environment, and `tflint` with the Google Cloud rules
-- 42 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 20 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
+- 43 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 20 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
 - a `checkov` scan. Each exception sits next to its resource as a comment with the reason
 
 Run the tests yourself:

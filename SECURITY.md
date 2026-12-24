@@ -17,7 +17,7 @@ Every pull request and every push to `main` runs these. Any failure turns the bu
 | Formatting | `terraform fmt` |
 | Schema validation of the landing zone, modules and environments | `terraform validate` |
 | Lint, with the Google Cloud rules | `tflint` |
-| 42 unit tests with mocked providers | `terraform test` |
+| 43 unit tests with mocked providers | `terraform test` |
 | Do the tests catch a weakened control? | `scripts/sabotage-tests.sh` |
 | Infrastructure and workflow security scan | `checkov`, with results in the Security tab |
 

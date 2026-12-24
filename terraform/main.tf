@@ -67,6 +67,7 @@ module "vpc_service_controls" {
   name_prefix         = var.project_prefix
   dry_run             = var.vpc_sc_dry_run
   restricted_services = var.vpc_sc_restricted_services
+  accessible_services = var.vpc_sc_accessible_services
   trusted_identities  = local.trusted_identities
 
   log_sink = {
