@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026-12-24
+
+Every layer deployed to real Google Cloud, attacked, and destroyed.
 
 ### Added
 

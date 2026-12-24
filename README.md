@@ -49,11 +49,16 @@ All four are off by default. Each one turns on when you set its variable.
 
 ### What has been tested
 
-| Part | Validation, lint, scan and unit tests | Deployed to real Google Cloud |
-|---|---|---|
-| Folders, organization policies, central logging | Yes | Yes, in a test folder in December 2026 with Google provider 7, then destroyed. Not yet with provider 8 |
-| VPC Service Controls | Yes | In dry-run. The ingress rules were added later, and enforced mode hasn't been deployed |
-| The four optional layers | Yes | Not yet. Try them in a test folder first |
+Everything below ran in a temporary test folder on Google Cloud in December 2026, with Google provider 8, and was destroyed afterwards. Every pull request also runs validation, lint, a security scan and unit tests.
+
+| Part | What happened on real Google Cloud |
+|---|---|
+| Folders, organization policies, central logging | 167 resources, and a second plan showed no changes. An EU bucket and a service account key were refused. Audit logs arrived in the central bucket |
+| VPC Service Controls | Dry-run, enforced, and back. Enforced, an outsider with a valid role could no longer read the logs, and audit logs, Terraform and the pipeline identities kept working |
+| Shared VPC, workload projects | Deployed and destroyed |
+| GitHub pipeline | The plan identity can plan and can't write state or change IAM. The apply identity changed every project. Signing in from GitHub itself wasn't tested |
+| Security alerts | 10 of 13 fired when triggered on purpose, within about 4 minutes. Not triggered: Cloud SQL changes and service account keys. Perimeter changes can't fire in a folder deployment |
+| With the [GKE platform](https://github.com/kanjanivikram/gke-autopilot-terraform) inside | The model server kept running behind the enforced perimeter. Its attempt to copy data to a bucket outside worked in dry-run and was blocked once enforced |
 
 ## Why this matters for AI in regulated industries
 
