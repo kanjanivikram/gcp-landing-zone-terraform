@@ -206,6 +206,17 @@ variable "shared_network_subnets" {
   default = {}
 }
 
+variable "vpc_sc_accessible_services" {
+  description = "Google APIs that workloads inside the perimeter may call although the perimeter doesn't protect them. The defaults are what GKE needs: sign-in tokens for Workload Identity, image streaming and autoscaling. They hold none of your data."
+  type        = list(string)
+  default = [
+    "autoscaling.googleapis.com",
+    "containerfilesystem.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
+  ]
+}
+
 variable "vpc_sc_dry_run" {
   description = "Run the perimeter in dry-run mode: violations are logged but not blocked. Switch to false after reviewing the logs."
   type        = bool
@@ -219,15 +230,17 @@ variable "vpc_sc_project_numbers" {
 }
 
 variable "vpc_sc_restricted_services" {
-  description = "Google APIs protected by the perimeter."
+  description = "Google APIs protected by the perimeter. Networks inside it can call these and vpc_sc_accessible_services, and nothing else."
   type        = list(string)
   default = [
     "aiplatform.googleapis.com",
+    "artifactregistry.googleapis.com",
     "bigquery.googleapis.com",
     "cloudkms.googleapis.com",
     "container.googleapis.com",
     "dlp.googleapis.com",
     "logging.googleapis.com",
+    "monitoring.googleapis.com",
     "secretmanager.googleapis.com",
     "sqladmin.googleapis.com",
     "storage.googleapis.com",

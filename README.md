@@ -31,7 +31,7 @@ Dashed boxes are your own workloads. Create their projects with `workload_projec
 | Hierarchy | One folder per environment, with optional Folder Admin for a Google group |
 | Encryption | A Cloud KMS key ring with an HSM-backed key (FIPS 140-2 Level 3) on 90-day rotation that encrypts the central audit logs |
 | Audit logging | A sink at the organization (or test folder) that sends Admin Activity, System Event, Policy Denied, Access Transparency and **Data Access** logs from every project to one CMEK-encrypted bucket, queryable with Log Analytics, with optional bucket lock for tamper-proof retention |
-| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Secret Manager, Sensitive Data Protection, KMS and Logging. It starts in dry-run so you can review violations before enforcing. Once enforced, only the audit log sink and the identities you name get in from outside |
+| Exfiltration control | A **VPC Service Controls** perimeter around Vertex AI, BigQuery, Cloud Storage, Cloud SQL, GKE, Artifact Registry, Secret Manager, Sensitive Data Protection, KMS, Logging and Monitoring. It starts in dry-run so you can review violations before enforcing. Once enforced, only the audit log sink and the identities you name get in from outside |
 | Guardrails | Org policies that block service account keys, external VM IPs, default networks, public Cloud SQL and public buckets, and that require OS Login, Shielded VMs, approved locations and (optionally) CMEK and domain-restricted sharing |
 | AI guardrails | Vertex AI kept inside the perimeter; Vertex AI Workbench notebooks blocked from public IPs, root access, terminals and file downloads, and forced to auto-upgrade |
 | Incident readiness | Essential Contacts so security, legal and suspension notices reach the right group |
@@ -43,17 +43,22 @@ All four are off by default. Each one turns on when you set its variable.
 | Layer | Variable | What you get |
 |---|---|---|
 | Shared VPC | `enable_shared_network`, `shared_network_subnets` | A host project whose network has no default route. A firewall policy denies and logs all other egress, and is evaluated before any firewall rule a team adds. Private DNS sends `googleapis.com`, `gcr.io` and `pkg.dev` to `restricted.googleapis.com`. SSH and RDP come in only through Identity-Aware Proxy. Flow logs and DNS query logs are on |
-| Security alerts | `security_alert_email` | 13 alerts on the central bucket, so one set covers every project. Eight of them are CIS Google Cloud benchmark controls 2.5 to 2.12. Each email says who made the change, where, and what to do next |
+| Security alerts | `security_alert_email` | 13 alerts on the central bucket, so one set covers every project. Eight of them are CIS Google Cloud benchmark controls 2.5 to 2.12. Each email says who made the change, where, and what to do next. Google logs perimeter changes on the organization only, so that one alert stays silent when the landing zone sits in a folder |
 | Workload projects | `workload_projects` | Projects in the right folder with labels, a budget that warns at 50%, 90% and 100%, a Shared VPC attachment and a place in the perimeter |
 | GitHub pipeline | `github_pipeline` | A CI/CD project with one identity for plan and another for apply, plus an encrypted, versioned state bucket. Only `main`, running in a protected GitHub environment, can apply. See [`examples/github-actions`](examples/github-actions) |
 
 ### What has been tested
 
-| Part | Validation, lint, scan and unit tests | Deployed to real Google Cloud |
-|---|---|---|
-| Folders, organization policies, central logging | Yes | Yes, in a test folder in December 2026 with Google provider 7, then destroyed. Not yet with provider 8 |
-| VPC Service Controls | Yes | In dry-run. The ingress rules were added later, and enforced mode hasn't been deployed |
-| The four optional layers | Yes | Not yet. Try them in a test folder first |
+Everything below ran in a temporary test folder on Google Cloud in December 2026, with Google provider 8, and was destroyed afterwards. Every pull request also runs validation, lint, a security scan and unit tests.
+
+| Part | What happened on real Google Cloud |
+|---|---|
+| Folders, organization policies, central logging | 167 resources, and a second plan showed no changes. An EU bucket and a service account key were refused. Audit logs arrived in the central bucket |
+| VPC Service Controls | Dry-run, enforced, and back. Enforced, an outsider with a valid role could no longer read the logs, and audit logs, Terraform and the pipeline identities kept working |
+| Shared VPC, workload projects | Deployed and destroyed |
+| GitHub pipeline | The plan identity can plan and can't write state or change IAM. The apply identity changed every project. Signing in from GitHub itself wasn't tested |
+| Security alerts | 10 of 13 fired when triggered on purpose, within about 4 minutes. The other three: Cloud SQL wasn't deployed, a service account key was refused before it existed, and perimeter changes can't fire in a folder deployment |
+| With the [GKE platform](https://github.com/kanjanivikram/gke-autopilot-terraform) inside | The model server kept running behind the enforced perimeter. Its attempt to copy data to a bucket outside worked in dry-run and was blocked once enforced |
 
 ## Why this matters for AI in regulated industries
 
@@ -79,7 +84,7 @@ See [`docs/compliance-mapping.md`](docs/compliance-mapping.md) for how each cont
 | `terraform/modules/github-pipeline` | Optional: keyless deploy identities and the state bucket |
 | `terraform/environments/sandbox` | **What you deploy.** A full landing zone inside one test folder |
 | `terraform/tests`, `terraform/modules/*/tests` | Unit tests. They need no cloud account |
-| `scripts/sabotage-tests.sh` | Weakens 19 controls one at a time and checks that a test fails each time |
+| `scripts/sabotage-tests.sh` | Weakens 20 controls one at a time and checks that a test fails each time |
 | `examples/github-actions` | A deploy workflow for your own repository |
 | `docs/` | Diagram, [design decisions](docs/decisions.md) and [compliance mapping](docs/compliance-mapping.md) |
 
@@ -99,7 +104,9 @@ You need a Google Cloud organization, a billing account, the `gcloud` CLI and Te
 
 Organization Administrator can set the IAM policies that Security Admin covers, but it doesn't include the logging or Access Context Manager roles.
 
-Two optional layers need more. The Shared VPC needs Compute Shared VPC Admin on the organization or test folder. The GitHub pipeline needs Security Admin on the organization and Billing Account Administrator, because it grants roles in both places. Budgets need Billing Account Costs Manager.
+The billing account also needs room for new projects. The core creates one project, the Shared VPC and the GitHub pipeline add one each, and so does every workload project. New billing accounts often allow only 5 linked projects. [Ask for more](https://support.google.com/code/contact/billing_quota_increase) before you turn everything on.
+
+Two optional layers need more roles. The Shared VPC needs Compute Shared VPC Admin on the organization or test folder. The GitHub pipeline needs Security Admin on the organization and Billing Account Administrator, because it grants roles in both places. Budgets need Billing Account Costs Manager.
 
 **2. Get the code, sign in and turn on the APIs**
 
@@ -164,6 +171,13 @@ gcloud resource-manager folders delete FOLDER_ID
 ```
 
 Google Cloud keeps the deleted logging project for 30 days before it erases it. Each deployment gets a new project ID, so you can deploy again right away.
+
+### If the deploy stops
+
+| Error | What to do |
+|---|---|
+| `Cloud billing quota exceeded` | The billing account has no room for another project. Unlink one or ask for a higher quota. Terraform has already deleted the half-made project and its ID can't be used again, so ask for a new one: `terraform apply -replace='module.landing_zone.module.central_logging.random_id.suffix'`. Use the module named in the error |
+| `dial tcp ... connection refused` or `cannot assign requested address`, in Cloud Shell | Cloud Shell limits how many connections open at once. Run it again with `terraform apply -parallelism=4` |
 
 ### Roll it out to the whole organization
 
@@ -238,7 +252,8 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 | `access_policy_id` | Existing access policy to reuse | `null` |
 | `vpc_sc_dry_run` | Log-only perimeter | `true` |
 | `vpc_sc_project_numbers` | Workload projects inside the perimeter | `[]` |
-| `vpc_sc_restricted_services` | APIs protected by the perimeter | 9 services |
+| `vpc_sc_restricted_services` | APIs protected by the perimeter | 11 services |
+| `vpc_sc_accessible_services` | Other APIs that workloads inside the perimeter may call | The 4 that GKE needs |
 | `vpc_sc_trusted_identities` | Users, groups and service accounts let in from outside the perimeter | `[]` |
 | `boolean_org_policies` | Boolean constraints to enforce | 18 constraints |
 | `allowed_locations` | `gcp.resourceLocations` values | `["in:us-locations"]` |
@@ -260,7 +275,7 @@ You can also call one module on its own, for example `//terraform/modules/org-po
 Every pull request runs three jobs:
 
 - `terraform fmt`, `terraform validate` on every module and environment, and `tflint` with the Google Cloud rules
-- 40 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 19 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
+- 43 unit tests with `terraform test` and mocked providers. Then `scripts/sabotage-tests.sh` breaks 20 controls one at a time (opens SSH to the internet, lets any branch apply, stops the log sink at the perimeter) and fails if the tests don't notice
 - a `checkov` scan. Each exception sits next to its resource as a comment with the reason
 
 Run the tests yourself:

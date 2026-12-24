@@ -41,44 +41,44 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
   name                      = "accessPolicies/${local.access_policy_id}/servicePerimeters/${replace(var.name_prefix, "-", "_")}_regulated"
   title                     = "${var.name_prefix}-regulated"
   perimeter_type            = "PERIMETER_TYPE_REGULAR"
-  use_explicit_dry_run_spec = var.dry_run
+  use_explicit_dry_run_spec = true
 
-  dynamic "spec" {
-    for_each = var.dry_run ? [1] : []
-    content {
-      resources           = local.resources
-      restricted_services = var.restricted_services
+  # The dry-run rules are always here, and enforcing adds "status" next to them.
+  # Swapping one for the other fails: the provider empties "spec" instead of
+  # removing it, and the API rejects an empty one.
+  spec {
+    resources           = local.resources
+    restricted_services = var.restricted_services
 
-      vpc_accessible_services {
-        enable_restriction = true
-        allowed_services   = ["RESTRICTED-SERVICES"]
-      }
+    vpc_accessible_services {
+      enable_restriction = true
+      allowed_services   = concat(["RESTRICTED-SERVICES"], var.accessible_services)
+    }
 
-      dynamic "ingress_policies" {
-        for_each = local.ingress_rules
-        content {
-          title = ingress_policies.key
+    dynamic "ingress_policies" {
+      for_each = local.ingress_rules
+      content {
+        title = ingress_policies.key
 
-          ingress_from {
-            identities = ingress_policies.value.identities
+        ingress_from {
+          identities = ingress_policies.value.identities
 
-            sources {
-              access_level = "*"
-            }
+          sources {
+            access_level = "*"
           }
+        }
 
-          ingress_to {
-            resources = ingress_policies.value.resources
+        ingress_to {
+          resources = ingress_policies.value.resources
 
-            operations {
-              service_name = ingress_policies.value.service
+          operations {
+            service_name = ingress_policies.value.service
 
-              # A service name of * already covers every method.
-              dynamic "method_selectors" {
-                for_each = ingress_policies.value.service == "*" ? [] : ["*"]
-                content {
-                  method = method_selectors.value
-                }
+            # A service name of * already covers every method.
+            dynamic "method_selectors" {
+              for_each = ingress_policies.value.service == "*" ? [] : ["*"]
+              content {
+                method = method_selectors.value
               }
             }
           }
@@ -95,7 +95,7 @@ resource "google_access_context_manager_service_perimeter" "regulated" {
 
       vpc_accessible_services {
         enable_restriction = true
-        allowed_services   = ["RESTRICTED-SERVICES"]
+        allowed_services   = concat(["RESTRICTED-SERVICES"], var.accessible_services)
       }
 
       dynamic "ingress_policies" {

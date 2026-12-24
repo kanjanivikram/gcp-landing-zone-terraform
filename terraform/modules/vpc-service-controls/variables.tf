@@ -4,6 +4,12 @@ variable "access_policy_id" {
   default     = null
 }
 
+variable "accessible_services" {
+  description = "Google APIs that networks inside the perimeter may call although the perimeter doesn't protect them."
+  type        = list(string)
+  default     = []
+}
+
 variable "dry_run" {
   description = "Log violations without blocking them."
   type        = bool

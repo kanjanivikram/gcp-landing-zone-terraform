@@ -55,6 +55,17 @@ run "plan_identity_is_read_only" {
   }
 }
 
+# A person runs the first apply and owns the projects it makes. The pipeline
+# has to be able to change them afterwards.
+run "apply_can_change_projects_it_did_not_create" {
+  command = plan
+
+  assert {
+    condition     = contains(local.parent_roles.apply, "roles/resourcemanager.projectMover")
+    error_message = "Without resourcemanager.projects.update, the first label or name change fails with a 403."
+  }
+}
+
 run "quota_project_has_every_api" {
   command = plan
 
