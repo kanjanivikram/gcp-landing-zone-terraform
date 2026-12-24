@@ -57,7 +57,7 @@ Everything below ran in a temporary test folder on Google Cloud in December 2026
 | VPC Service Controls | Dry-run, enforced, and back. Enforced, an outsider with a valid role could no longer read the logs, and audit logs, Terraform and the pipeline identities kept working |
 | Shared VPC, workload projects | Deployed and destroyed |
 | GitHub pipeline | The plan identity can plan and can't write state or change IAM. The apply identity changed every project. Signing in from GitHub itself wasn't tested |
-| Security alerts | 10 of 13 fired when triggered on purpose, within about 4 minutes. Not triggered: Cloud SQL changes and service account keys. Perimeter changes can't fire in a folder deployment |
+| Security alerts | 10 of 13 fired when triggered on purpose, within about 4 minutes. The other three: Cloud SQL wasn't deployed, a service account key was refused before it existed, and perimeter changes can't fire in a folder deployment |
 | With the [GKE platform](https://github.com/kanjanivikram/gke-autopilot-terraform) inside | The model server kept running behind the enforced perimeter. Its attempt to copy data to a bucket outside worked in dry-run and was blocked once enforced |
 
 ## Why this matters for AI in regulated industries
